@@ -220,6 +220,17 @@ def main():
         if code != 0:
             print(out)
 
+        freestanding_cmd = [
+            sys.executable, "tools/lint/check_freestanding_deps.py", "--strict",
+            "--baseline", "tools/lint/baselines/freestanding_deps.txt",
+        ]
+        if args.changed_files:
+            freestanding_cmd.extend(["--changed-files", *args.changed_files])
+        status, out, code = run_command(freestanding_cmd, "Freestanding Dependency Check (BH-BUILD-P0-009)")
+        results.append({"Gate": "Freestanding Deps", "Status": status, "Detail": "check_freestanding_deps.py --strict"})
+        if code != 0:
+            print(out)
+
         status, out, code = run_command([sys.executable, "tools/lint/check_display_tiers.py"], "ADR-035 Display Tier Validator")
         results.append({"Gate": "Display Tiers", "Status": status, "Detail": "check_display_tiers.py"})
         if code != 0:

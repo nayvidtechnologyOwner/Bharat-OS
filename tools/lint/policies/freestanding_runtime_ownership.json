@@ -1,0 +1,466 @@
+{
+  "schema_version": 1,
+  "policy_id": "BH-BUILD-P0-009",
+  "description": "Machine-readable policy for freestanding header dependencies, header resolution and ownership of authoritative string/memory implementations.",
+  "freestanding_compiler_headers": [
+    "stddef.h",
+    "stdint.h",
+    "stdbool.h",
+    "stdarg.h",
+    "limits.h",
+    "float.h",
+    "iso646.h",
+    "stdalign.h",
+    "stdatomic.h",
+    "stdnoreturn.h"
+  ],
+  "approved_standard_header_root": "core/lib/bharatlibc/include/standard",
+  "approved_standard_headers": [
+    "assert.h",
+    "ctype.h",
+    "errno.h",
+    "inttypes.h",
+    "stdio.h",
+    "stdlib.h",
+    "string.h",
+    "sys/types.h",
+    "time.h",
+    "unistd.h"
+  ],
+  "hosted_only_headers": [
+    "pthread.h",
+    "signal.h",
+    "fcntl.h",
+    "dirent.h",
+    "math.h",
+    "dlfcn.h",
+    "locale.h",
+    "wchar.h",
+    "wctype.h",
+    "setjmp.h",
+    "sys/mman.h",
+    "sys/wait.h",
+    "sys/socket.h",
+    "sys/stat.h",
+    "sys/ioctl.h",
+    "sys/time.h",
+    "sys/resource.h",
+    "sys/uio.h",
+    "netinet/in.h",
+    "netinet/tcp.h",
+    "arpa/inet.h",
+    "poll.h",
+    "semaphore.h",
+    "termios.h",
+    "sched.h"
+  ],
+  "kernel_private_include_prefixes": [
+    "lib/base/",
+    "kernel/include/",
+    "kernel/src/",
+    "core/kernel/include/",
+    "core/kernel/src/"
+  ],
+  "contexts": [
+    {
+      "name": "kernel",
+      "roots": ["core/kernel/", "core/boot/"],
+      "freestanding": true,
+      "allow_standard_headers": false,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "arch",
+      "roots": ["core/arch/"],
+      "freestanding": true,
+      "allow_standard_headers": false,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "hal",
+      "roots": ["core/hal/"],
+      "freestanding": true,
+      "allow_standard_headers": false,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "platform",
+      "roots": ["core/platform/", "platform/"],
+      "freestanding": true,
+      "allow_standard_headers": false,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "drivers",
+      "roots": ["core/drivers/"],
+      "freestanding": true,
+      "allow_standard_headers": false,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "services",
+      "roots": ["core/services/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "stacks",
+      "roots": ["core/stacks/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "portable_libraries",
+      "roots": ["core/lib/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "native_sdk",
+      "roots": ["interface/sdk/", "interface/include/", "interface/uapi/", "interface/contracts/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "applications",
+      "roots": ["experience/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "compatibility",
+      "roots": ["core/personalities/", "core/lib/posix/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": true,
+      "allow_kernel_private_includes": false
+    },
+    {
+      "name": "hosted_tests",
+      "roots": ["quality/tests/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": true,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "host_tools",
+      "roots": ["tools/", "scripts/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": true,
+      "allow_kernel_private_includes": true
+    },
+    {
+      "name": "authorized_third_party",
+      "roots": ["third_party/", "external/", "ext/"],
+      "freestanding": false,
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": true,
+      "allow_kernel_private_includes": true
+    }
+  ],
+  "path_overrides": [
+    {
+      "prefix": "core/lib/bharatlibc/include/standard/",
+      "context": "approved_standard_surface",
+      "allow_standard_headers": true,
+      "allow_hosted_only_headers": false,
+      "allow_kernel_private_includes": true,
+      "reason": "Authoritative BharatLibC public standard-header surface."
+    },
+    {
+      "prefix": "core/lib/bharatlibc/src/backends/host/",
+      "context": "hosted_tests",
+      "reason": "Hosted backend compiled only for Linux-hosted BharatLibC tests."
+    },
+    {
+      "prefix": "core/lib/bharatlibc/src/posix/",
+      "context": "compatibility",
+      "reason": "BharatLibC POSIX subset implementation."
+    },
+    {
+      "prefix": "core/services/core/linux_hello/",
+      "context": "host_tools",
+      "reason": "Linux demo program built by the host Linux compiler, not Bharat-OS native targets."
+    },
+    {
+      "prefix": "core/stacks/modbus/host/",
+      "context": "host_tools",
+      "reason": "Hosted POSIX transport adapters for the Modbus stack."
+    },
+    {
+      "prefix": "core/stacks/modbus/examples/",
+      "context": "host_tools",
+      "reason": "Hosted Modbus example programs."
+    },
+    {
+      "prefix": "core/stacks/mqtt/examples/",
+      "context": "host_tools",
+      "reason": "Hosted MQTT example programs."
+    },
+    {
+      "prefix": "quality/benchmarks/",
+      "context": "hosted_tests",
+      "reason": "Comparative host and kernel benchmarks; not production runtime targets."
+    }
+  ],
+  "hosted_path_globs": [
+    "**/tests/**",
+    "**/test_*.c",
+    "**/*_test.c",
+    "**/*_host.c",
+    "**/backends/host/**",
+    "**/host/**"
+  ],
+  "runtime_ownership": {
+    "critical_symbols": [
+      "memcpy",
+      "memmove",
+      "memset",
+      "memcmp",
+      "memchr",
+      "strlen",
+      "strnlen",
+      "strcmp",
+      "strncmp",
+      "strcpy",
+      "strncpy",
+      "strcat",
+      "strncat",
+      "strlcpy",
+      "strlcat",
+      "strchr",
+      "strrchr",
+      "strstr",
+      "strspn",
+      "strcspn",
+      "strpbrk",
+      "strtok_r",
+      "secure_memzero"
+    ],
+    "definitions": [
+      {
+        "path": "core/kernel/src/lib/base/string.c",
+        "role": "kernel_private_authoritative",
+        "symbols": ["memcpy", "memset", "memmove", "memcmp", "strlen", "strcmp", "strncpy", "strncmp", "strcpy", "secure_memzero"]
+      },
+      {
+        "path": "core/lib/string/string.c",
+        "role": "portable_authoritative",
+        "symbols": ["memcpy", "memset", "memmove", "memcmp", "strlen", "strcmp", "strncpy", "strncmp", "strcpy"]
+      },
+      {
+        "path": "core/lib/runtime/src/freestanding_string.c",
+        "role": "runtime_adapter_weak",
+        "weak_allowed": true,
+        "symbols": ["memcpy", "memset", "memmove", "memcmp", "strlen", "strncpy", "strncmp", "__aeabi_memcpy", "__aeabi_memcpy4", "__aeabi_memcpy8", "__aeabi_memclr", "__aeabi_memclr4", "__aeabi_memclr8", "__aeabi_memset", "__aeabi_memset4", "__aeabi_memset8"]
+      },
+      {
+        "path": "core/lib/bharatlibc/src/core/memory.c",
+        "role": "native_runtime_authoritative",
+        "symbols": ["memcpy", "memmove", "memset", "memcmp"]
+      },
+      {
+        "path": "core/lib/bharatlibc/src/core/string.c",
+        "role": "native_runtime_authoritative",
+        "symbols": ["strlen", "strnlen", "strcmp", "strncmp", "memchr", "strcpy", "strncpy", "strcat", "strncat", "strlcpy", "strlcat", "strchr", "strrchr", "strstr", "strspn", "strcspn", "strpbrk", "strtok_r"]
+      },
+      {
+        "path": "core/lib/crypto/tests/test_stubs.c",
+        "role": "hosted_test",
+        "symbols": ["memmove"]
+      }
+    ],
+    "arch_backend_globs": [
+      "core/arch/**/memops*.c",
+      "core/arch/**/memops/*.c"
+    ],
+    "weak_allowed_paths": [
+      "core/lib/runtime/src/freestanding_string.c"
+    ],
+    "generic_string_file_allowlist": [
+      "core/kernel/src/lib/base/string.c",
+      "core/kernel/include/lib/base/string.h",
+      "core/lib/string/string.c",
+      "core/lib/bharatlibc/src/core/string.c",
+      "core/lib/bharatlibc/include/standard/string.h",
+      "core/lib/runtime/include/bharat/runtime/freestanding_string.h",
+      "core/lib/runtime/src/freestanding_string.c",
+      "quality/tests/test_freestanding_string.c",
+      "quality/tests/host/test_lib_string.c",
+      "core/lib/bharatlibc/tests/host/test_string.c",
+      "core/kernel/src/tests/ktest_string.c"
+    ],
+    "direct_compile_allowlist": {
+      "core/kernel/src/lib/base/string.c": ["kernel"],
+      "core/lib/string/string.c": ["portable_libraries", "hosted_tests"],
+      "core/lib/runtime/src/freestanding_string.c": [
+        "services",
+        "stacks",
+        "native_sdk",
+        "applications",
+        "portable_libraries",
+        "hosted_tests",
+        "host_tools",
+        "compatibility"
+      ]
+    }
+  },
+  "artifact_audit": {
+    "runtime_symbols": [
+      "memcpy",
+      "memmove",
+      "memset",
+      "memcmp",
+      "memchr",
+      "strlen",
+      "strnlen",
+      "strcmp",
+      "strncmp",
+      "strcpy",
+      "strncpy",
+      "strcat",
+      "strncat",
+      "strlcpy",
+      "strlcat",
+      "strchr",
+      "strrchr",
+      "strstr",
+      "strspn",
+      "strcspn",
+      "strpbrk",
+      "strtok_r"
+    ],
+    "compiler_helpers": [
+      "__aeabi_memcpy",
+      "__aeabi_memcpy4",
+      "__aeabi_memcpy8",
+      "__aeabi_memmove",
+      "__aeabi_memmove4",
+      "__aeabi_memmove8",
+      "__aeabi_memset",
+      "__aeabi_memset4",
+      "__aeabi_memset8",
+      "__aeabi_memclr",
+      "__aeabi_memclr4",
+      "__aeabi_memclr8",
+      "__aeabi_uidiv",
+      "__aeabi_uidivmod",
+      "__aeabi_idiv",
+      "__aeabi_idivmod",
+      "__aeabi_ldivmod",
+      "__aeabi_uldivmod",
+      "__udivdi3",
+      "__umoddi3",
+      "__divdi3",
+      "__moddi3",
+      "__muldi3",
+      "__ashldi3",
+      "__ashrdi3",
+      "__lshrdi3",
+      "__clzsi2",
+      "__clzdi2",
+      "__popcountdi2",
+      "__gnu_ldivmod_helper"
+    ],
+    "hosted_libc_symbols": [
+      "printf",
+      "fprintf",
+      "sprintf",
+      "snprintf",
+      "vprintf",
+      "vfprintf",
+      "malloc",
+      "calloc",
+      "realloc",
+      "free",
+      "fopen",
+      "fclose",
+      "fread",
+      "fwrite",
+      "fflush",
+      "puts",
+      "putchar",
+      "getchar",
+      "exit",
+      "abort",
+      "atexit",
+      "open",
+      "read",
+      "write",
+      "close",
+      "lseek",
+      "stat",
+      "fstat",
+      "unlink",
+      "gettimeofday",
+      "clock_gettime",
+      "nanosleep",
+      "mmap",
+      "munmap",
+      "mprotect",
+      "signal",
+      "sigaction",
+      "fork",
+      "execve",
+      "waitpid",
+      "pipe",
+      "socket",
+      "connect",
+      "bind",
+      "listen",
+      "accept",
+      "dlopen",
+      "dlsym",
+      "dlclose",
+      "pthread_create",
+      "pthread_join",
+      "pthread_mutex_lock",
+      "pthread_mutex_unlock",
+      "errno",
+      "__errno_location",
+      "__stack_chk_fail",
+      "__libc_start_main",
+      "__isoc99_sscanf",
+      "sscanf"
+    ],
+    "architectures": {
+      "x86_64": ["Advanced Micro Devices X86-64", "X86-64", "EM_X86_64"],
+      "i386": ["Intel 80386", "EM_386"],
+      "arm": ["ARM", "EM_ARM"],
+      "aarch64": ["AArch64", "EM_AARCH64"],
+      "riscv": ["RISC-V", "EM_RISCV"],
+      "riscv64": ["RISC-V", "EM_RISCV"],
+      "riscv32": ["RISC-V", "EM_RISCV"]
+    },
+    "thirty_two_bit": ["i386", "arm", "riscv32"],
+    "kernel_private_runtime_path_markers": [
+      "core/kernel/src/lib/base/string.c",
+      "kernel/src/lib/base/string.c",
+      "lib/base/string.c"
+    ],
+    "weak_fallback_allowed_path_markers": [
+      "freestanding_string.c",
+      "freestanding_string.o"
+    ],
+    "linker_script_symbols": [
+      "BH_KERNEL_LOAD_BASE"
+    ]
+  }
+}

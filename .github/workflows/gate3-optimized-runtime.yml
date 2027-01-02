@@ -44,6 +44,17 @@ jobs:
         run: |
           python3 tools/build.py all --target-yaml ${{ matrix.target_yaml }} --mode release --smoke
         timeout-minutes: 15
+      - name: Audit native kernel artifacts (BH-BUILD-P0-009)
+        run: |
+          set -euo pipefail
+          mapfile -t ELFS < <(find build -name 'kernel.elf' -type f | sort)
+          if [ ${#ELFS[@]} -eq 0 ]; then
+            echo "BLOCKED: no kernel.elf artifact was produced"
+            exit 2
+          fi
+          for elf in "${ELFS[@]}"; do
+            python3 tools/lint/audit_native_artifacts.py "$elf" --target-layer kernel --format json
+          done | tee build/native-artifact-audit.json
       - name: Upload QEMU Logs on Failure
         if: failure()
         uses: actions/upload-artifact@v4

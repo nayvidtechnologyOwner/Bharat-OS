@@ -41,7 +41,7 @@ jobs:
       - name: Industry packs and their list of parts
         run: python3 -m tools.pack_resolver check
       - name: Tests of the build, packaging and check tools
-        run: python3 -m pytest -q quality/tests/pack_resolver quality/tests/tools tools/build/tests tools/lint/tests/test_check_cmake_dependencies.py
+        run: python3 -m pytest -q quality/tests/pack_resolver quality/tests/tools tools/build/tests tools/lint/tests/test_check_cmake_dependencies.py tools/lint/tests/test_check_layer_references.py tools/lint/tests/test_check_freestanding_deps.py tools/lint/tests/test_audit_native_artifacts.py tools/lint/tests/test_freestanding_fixtures.py
       - name: Architecture boundaries check
         run: python3 tools/lint/check_placement.py
       - name: Canonical include check
@@ -50,6 +50,8 @@ jobs:
         run: python3 tools/lint/check_architecture_references.py
       - name: Lint freestanding layer contract
         run: python3 tools/lint/check_layer_references.py --strict --baseline tools/lint/baselines/layer_references.allowlist
+      - name: Lint freestanding dependencies and runtime ownership (BH-BUILD-P0-009)
+        run: python3 tools/lint/check_freestanding_deps.py --strict --baseline tools/lint/baselines/freestanding_deps.txt
       - name: Enforce HAL dependency direction
         run: python3 tools/lint/check_hal_dependency_direction.py
       - name: Migration legacy reference guard (strict mode)
@@ -65,6 +67,11 @@ jobs:
       - name: Reject compiler warnings
         run: |
           ! grep "warning:.*\[-W" build-tidy/build.log
+      - name: Audit native kernel artifacts (BH-BUILD-P0-009)
+        run: |
+          set -o pipefail
+          ELF=$(find build-tidy -name 'kernel.elf' -type f | head -n 1)
+          python3 tools/lint/audit_native_artifacts.py "$ELF" --target-layer kernel --arch x86_64 --format json | tee build-tidy/native-artifact-audit.json
       - name: Count clang-tidy findings
         run: |
           echo "clang-tidy findings by check (they do not fail the gate yet):" >> "$GITHUB_STEP_SUMMARY"

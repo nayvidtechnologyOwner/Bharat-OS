@@ -61,6 +61,17 @@ jobs:
           set -o pipefail
           python3 tools/build.py all --target-yaml "$TARGET_YAML" --smoke 2>&1 | tee "build/qualification-logs/$TARGET_NAME.log"
         timeout-minutes: 20
+      - name: Audit native kernel artifacts (BH-BUILD-P0-009)
+        run: |
+          set -euo pipefail
+          mapfile -t ELFS < <(find build -name 'kernel.elf' -type f | sort)
+          if [ ${#ELFS[@]} -eq 0 ]; then
+            echo "BLOCKED: no kernel.elf artifact was produced"
+            exit 2
+          fi
+          for elf in "${ELFS[@]}"; do
+            python3 tools/lint/audit_native_artifacts.py "$elf" --target-layer kernel --format json
+          done | tee "build/qualification-logs/${{ matrix.target.name }}-native-audit.json"
       - name: Stage target evidence
         if: always()
         env:
