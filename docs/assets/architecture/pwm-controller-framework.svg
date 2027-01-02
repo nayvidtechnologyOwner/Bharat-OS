@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768" role="img" aria-labelledby="title desc">
+  <title id="title">Bharat-OS PWM controller framework flow</title>
+  <desc id="desc">Applications acquire generation-aware PWM channel handles. The PWM core validates ownership, capabilities and arithmetic before calling a backend. Board pinmaps claim pinctrl alternate functions through the GPIO/pinctrl ownership engine. Backends include the virtual PWM controller and hardware PWM blocks. Outputs drive LEDs, fans and actuators.</desc>
+  <defs>
+    <style>
+      .bg { fill: #111417; }
+      .panel { fill: #171a1d; stroke: #2c333a; stroke-width: 3; }
+      .box { fill: #1d2226; stroke: #4a5563; stroke-width: 2.5; rx: 14; }
+      .core { fill: #16261c; stroke: #2f9e4f; stroke-width: 3; rx: 14; }
+      .wire { stroke: #7a8794; stroke-width: 3; fill: none; stroke-linecap: round; }
+      .t { fill: #f2f5f8; font-family: system-ui, "Segoe UI", Arial, sans-serif; font-size: 24px; font-weight: 500; text-anchor: middle; }
+      .tc { fill: #f2f5f8; font-family: system-ui, "Segoe UI", Arial, sans-serif; font-size: 28px; font-weight: 700; text-anchor: middle; }
+      .ts { fill: #f2f5f8; font-family: system-ui, "Segoe UI", Arial, sans-serif; font-size: 20px; font-weight: 500; text-anchor: middle; }
+    </style>
+  </defs>
+  <rect class="bg" width="1024" height="768"/>
+  <text x="30" y="38" fill="#f2f5f8" font-family="system-ui, 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="700">Bharat-OS PWM controller framework</text>
+  <rect class="panel" x="26" y="58" width="972" height="684" rx="18"/>
+
+  <!-- Applications -->
+  <rect class="box" x="70" y="88" width="250" height="78"/>
+  <text class="t" x="195" y="136">LED brightness</text>
+  <rect class="box" x="387" y="88" width="250" height="78"/>
+  <text class="t" x="512" y="136">Fan speed control</text>
+  <rect class="box" x="704" y="88" width="250" height="78"/>
+  <text class="t" x="829" y="136">Actuator / motor PWM</text>
+
+  <path class="wire" d="M195 166 V206 H512 V244"/>
+  <path class="wire" d="M512 166 V244"/>
+  <path class="wire" d="M829 166 V206 H512"/>
+
+  <!-- Core engine -->
+  <rect class="core" x="244" y="244" width="536" height="84"/>
+  <text class="tc" x="512" y="295">Bharat-OS PWM engine</text>
+
+  <!-- Framework services -->
+  <path class="wire" d="M512 328 V368"/>
+  <rect class="box" x="120" y="368" width="784" height="108"/>
+  <text class="ts" x="512" y="408" font-weight="700">Channel ownership · Generation handles · Capability validation</text>
+  <text class="ts" x="512" y="444">Integer period/duty resolution · Shared timer checks · Rollback and fault marking</text>
+
+  <!-- Pinctrl + backends -->
+  <path class="wire" d="M512 476 V512"/>
+  <rect class="box" x="70" y="512" width="270" height="96"/>
+  <text class="ts" x="205" y="550" font-weight="700">GPIO / pinctrl</text>
+  <text class="ts" x="205" y="582" font-size="18">Alt-function claim</text>
+  <rect class="box" x="377" y="512" width="270" height="96"/>
+  <text class="ts" x="512" y="550" font-weight="700">Virtual backend</text>
+  <text class="ts" x="512" y="582" font-size="18">Deterministic waveform</text>
+  <rect class="box" x="684" y="512" width="270" height="96"/>
+  <text class="ts" x="819" y="550" font-weight="700">Hardware backend</text>
+  <text class="ts" x="819" y="582" font-size="18">e.g. THEJAS32 PWM</text>
+  <path class="wire" d="M512 476 V512"/>
+
+  <!-- Outputs -->
+  <path class="wire" d="M512 608 V648"/>
+  <path class="wire" d="M195 648 H829"/>
+  <path class="wire" d="M195 648 V672"/>
+  <path class="wire" d="M512 648 V672"/>
+  <path class="wire" d="M829 648 V672"/>
+  <rect class="box" x="70" y="672" width="250" height="50"/>
+  <text class="t" x="195" y="705" font-size="21">LED / backlight</text>
+  <rect class="box" x="387" y="672" width="250" height="50"/>
+  <text class="t" x="512" y="705" font-size="21">Cooling fan</text>
+  <rect class="box" x="704" y="672" width="250" height="50"/>
+  <text class="t" x="829" y="705" font-size="21">Simulated actuator</text>
+</svg>

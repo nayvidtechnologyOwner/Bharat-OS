@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="768" viewBox="0 0 1024 768" role="img" aria-labelledby="pwmTitle pwmDesc">
+  <title id="pwmTitle">PWM duty cycle waveforms</title>
+  <desc id="pwmDesc">PWM controls average output by changing the active duration of each pulse. Three traces show 25, 50 and 75 percent duty cycle. Physical power delivery depends on the electrical circuit and attached device.</desc>
+  <defs>
+    <style>
+      .bg { fill: #111417; }
+      .panel { fill: #171a1d; stroke: #2c333a; stroke-width: 3; }
+      .label { fill: #f2f5f8; font-family: system-ui, "Segoe UI", Arial, sans-serif; font-size: 30px; font-weight: 600; }
+      .caption { fill: #b9c2cc; font-family: system-ui, "Segoe UI", Arial, sans-serif; font-size: 19px; }
+      .base { stroke: #3a424a; stroke-width: 2; }
+      .wave { stroke: #2f9e4f; stroke-width: 5; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+    </style>
+  </defs>
+  <rect class="bg" width="1024" height="768"/>
+  <text x="30" y="38" fill="#f2f5f8" font-family="system-ui, 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="700">Bharat-OS PWM duty-cycle model</text>
+  <rect class="panel" x="26" y="58" width="972" height="684" rx="24"/>
+  <text class="label" x="70" y="128">25% duty cycle</text>
+  <line class="base" x1="70" y1="180" x2="950" y2="180"/>
+  <path class="wave" d="M70 130 H125 V180 H290 V130 H345 V180 H510 V130 H565 V180 H730 V130 H785 V180 H950"/>
+  <text class="label" x="70" y="288">50% duty cycle</text>
+  <line class="base" x1="70" y1="340" x2="950" y2="340"/>
+  <path class="wave" d="M70 290 H180 V340 H290 V290 H400 V340 H510 V290 H620 V340 H730 V290 H840 V340 H950"/>
+  <text class="label" x="70" y="448">75% duty cycle</text>
+  <line class="base" x1="70" y1="500" x2="950" y2="500"/>
+  <path class="wave" d="M70 450 H235 V500 H290 V450 H455 V500 H510 V450 H675 V500 H730 V450 H895 V500 H950"/>
+  <text class="caption" x="70" y="585">PWM controls average output by changing the active duration of each pulse.</text>
+  <text class="caption" x="70" y="615">The Bharat-OS PWM engine configures period and duty in hardware ticks using</text>
+  <text class="caption" x="70" y="645">integer arithmetic only. Physical power delivery depends on the electrical circuit</text>
+  <text class="caption" x="70" y="675">and the attached device. Host tests do not qualify physical waveform timing.</text>
+</svg>

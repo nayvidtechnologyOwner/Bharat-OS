@@ -35,6 +35,9 @@ endif()
 
 if(BHARAT_ENABLE_PWM)
     list(APPEND BHARAT_DRIVER_BUS_SOURCES gpio/pwm_core.c)
+    if(BHARAT_ENABLE_PWM_VIRTUAL)
+        list(APPEND BHARAT_DRIVER_BUS_SOURCES gpio/pwm_virtual.c)
+    endif()
 endif()
 
 # We only create the target if there are sources, or we create an empty static lib or object lib.
