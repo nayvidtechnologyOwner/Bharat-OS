@@ -65,3 +65,17 @@ This document defines the phased implementation plan for USB support in Bharat-O
   storage and hubs.
 - Host-only virtual demonstration and stress validation; real hardware routing
   (USB 3.x, TT, split transactions) remains explicitly unsupported.
+### Phase U9: USB Ethernet Class Drivers — CDC-ECM and Bounded CDC-NCM (BH-USB-P1-007C)
+- Portable CDC-ECM class driver: Ethernet functional descriptor parsing,
+  communication/data interface discovery, MAC string decoding, bulk and
+  interrupt endpoint validation, packet filter configuration, network
+  connection and link-speed notification parsing.
+- Bounded CDC-NCM NTB16 codec: NTH16/NDP16 encoding and decoding, multi-datagram
+  aggregation, offset/overlap/chain validation and explicit malformed-transfer
+  rejection. NTB32 and CRC modes are rejected or deferred.
+- Transfer lifecycle safety: transaction IDs, device generation checks,
+  cancellation, stale/duplicate completion rejection, stall and timeout
+  recovery, disconnect during active transfer.
+- Deterministic virtual USB Ethernet backend and host tests (including
+  malformed-input and lifecycle stress). Host-tested only; no physical adapter
+  qualification is claimed.
