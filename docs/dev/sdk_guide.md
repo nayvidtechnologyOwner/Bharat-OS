@@ -18,6 +18,8 @@ see_also:
 
 # Bharat-OS SDK developer guide
 
+For proposed production milestones, compiler/language compatibility, indigenous processor board SDKs and robotics/drone packs, see the [production SDK roadmap](../roadmap/SDK-PRODUCTION-ROADMAP.md). This guide describes the current workflow; the roadmap does not imply that planned tools or compatibility features are available.
+
 This guide covers the current SDK project in `interface/sdk/`, the compiler
 wrapper `interface/sdk/bin/bh-clang`, the sysroot planner
 `tools/sdk/build_sysroot.py`, and the offline validator

@@ -28,6 +28,8 @@ Milestones require the **Three-Part Truth Standard** defined in [`bharat-os-runt
 
 For the detailed Native/Linux/Android/Windows/POSIX syscall compatibility backlog, see the [multi-personality syscall delivery roadmap](docs/roadmap/PERSONALITY-SYSCALL-ROADMAP.md). It adds proposed work packages without changing the status of existing tasks.
 
+For the developer platform, see the [production SDK, toolchain and robotics roadmap](docs/roadmap/SDK-PRODUCTION-ROADMAP.md): native C/C++, POSIX, Linux, Android, Windows, managed languages, indigenous processor board SDKs and robotics packs. All new work packages are proposed and evidence-gated; existing runtime blockers and maturity statuses remain unchanged.
+
 ### P0 Wave: Runtime Blockers & Architectural Invariants
 
 | Ticket ID | Priority | Subsystem | Description & Acceptance Criteria | Status |
