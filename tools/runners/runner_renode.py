@@ -369,9 +369,19 @@ def run_renode(
         "gpioPortC: Attempted Byte write isn't supported",
     ]
 
-    # Add ARIES v3 / ECU markers
+    # Add ARIES v3 / ECU / Robotics markers
+    is_robotics = "robotics" in target_name.lower()
     if "aries_v3" in target_name.lower():
         required_markers.append("SCENARIO_COMPLETE: PASS")
+    if is_robotics:
+        required_markers.extend([
+            "PWM ch0 PERIOD=10000",
+            "PWM ch0 ENABLED",
+            "PWM ch0 DUTY=4000 (duty_pct=40%)",
+            "[APP-004] FAULT=STALE_ENCODER -> SAFE_STATE",
+            "PWM ch0 DISABLED (ctrl=0x0",
+            "[APP-004] Robotics safe-state demo verified: PASS",
+        ])
     if "ecu" in target_name.lower():
         required_markers.extend([
             "[ECU_FAN] INIT: Cooling fan controller online",
@@ -415,6 +425,7 @@ def run_renode(
     observed_required: Set[str] = set()
     failure_observed = False
     failure_reason: Optional[str] = None
+    pwm_final_state: Optional[str] = None
     start_time = time.time()
 
     proc: Optional[subprocess.Popen] = None
@@ -524,6 +535,32 @@ def run_renode(
 
             time.sleep(0.05)
 
+        pwm_final_state: Optional[str] = None
+        if is_robotics and not failure_observed and proc and proc.poll() is None and proc.stdin:
+            try:
+                proc.stdin.write("pause\nsysbus.pwm DumpState\n")
+                proc.stdin.flush()
+                query_deadline = time.time() + 1.5
+                while time.time() < query_deadline:
+                    try:
+                        source, line = q.get(timeout=0.1)
+                        sys.stdout.write(f"[{source}] {line}")
+                        sys.stdout.flush()
+                        log_lines.append(line)
+                        if "PWM total_writes=" in line:
+                            pwm_final_state = line.strip()
+                            break
+                    except queue.Empty:
+                        continue
+            except Exception:
+                pass
+            if not pwm_final_state:
+                failure_observed = True
+                failure_reason = "Failed to read final sysbus.pwm DumpState from Renode monitor."
+            elif "ch0: ctrl=0x0 enabled=False output_active=False" not in pwm_final_state or "en_cnt=1 dis_cnt=1" not in pwm_final_state:
+                failure_observed = True
+                failure_reason = f"Unexpected final PWM safe-state: {pwm_final_state}"
+
     except KeyboardInterrupt:
         print("\n[Renode Runner] Terminated by user.")
         failure_observed = True
@@ -597,6 +634,8 @@ def run_renode(
         "duration_seconds": round(duration, 3),
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    if pwm_final_state is not None:
+        evidence_data["pwm_final_state"] = pwm_final_state
 
     try:
         evidence_file.write_text(json.dumps(evidence_data, indent=2), encoding="utf-8")

@@ -192,3 +192,205 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         }
     }
 }
+
+namespace Antmicro.Renode.Peripherals.PWM
+{
+    public class Thejas32Pwm : IDoubleWordPeripheral, IKnownSize
+    {
+        public const int ChannelCount = 8;
+        public const long ChannelStride = 0x10;
+
+        private readonly uint[] ctrl = new uint[ChannelCount];
+        private readonly uint[] period = new uint[ChannelCount];
+        private readonly uint[] duty = new uint[ChannelCount];
+        private readonly uint[] enableCount = new uint[ChannelCount];
+        private readonly uint[] disableCount = new uint[ChannelCount];
+        private readonly GPIO[] outputs = new GPIO[ChannelCount];
+
+        public GPIO Output0 => outputs[0];
+        public GPIO Output1 => outputs[1];
+        public GPIO Output2 => outputs[2];
+        public GPIO Output3 => outputs[3];
+        public GPIO Output4 => outputs[4];
+        public GPIO Output5 => outputs[5];
+        public GPIO Output6 => outputs[6];
+        public GPIO Output7 => outputs[7];
+
+        public uint TotalWrites { get; private set; }
+        public uint InvalidAccessCount { get; private set; }
+
+        public long Size => 0x1000;
+
+        public Thejas32Pwm(IMachine machine)
+        {
+            for (int i = 0; i < ChannelCount; i++)
+            {
+                outputs[i] = new GPIO();
+            }
+        }
+
+        public void Reset()
+        {
+            TotalWrites = 0;
+            InvalidAccessCount = 0;
+            for (int i = 0; i < ChannelCount; i++)
+            {
+                ctrl[i] = 0;
+                period[i] = 0;
+                duty[i] = 0;
+                enableCount[i] = 0;
+                disableCount[i] = 0;
+                outputs[i].Set(false);
+            }
+        }
+
+        public uint GetChannelControl(int ch) => IsValidChannel(ch) ? ctrl[ch] : 0u;
+        public uint GetChannelPeriod(int ch) => IsValidChannel(ch) ? period[ch] : 0u;
+        public uint GetChannelDuty(int ch) => IsValidChannel(ch) ? duty[ch] : 0u;
+        public uint GetChannelEnableCount(int ch) => IsValidChannel(ch) ? enableCount[ch] : 0u;
+        public uint GetChannelDisableCount(int ch) => IsValidChannel(ch) ? disableCount[ch] : 0u;
+
+        public bool IsChannelEnabled(int ch)
+        {
+            return IsValidChannel(ch) && (ctrl[ch] & 0x1u) != 0;
+        }
+
+        public bool IsChannelOutputActive(int ch)
+        {
+            return IsChannelEnabled(ch) && period[ch] > 0 && duty[ch] > 0;
+        }
+
+        public uint GetChannelDutyPercent(int ch)
+        {
+            if (!IsValidChannel(ch) || period[ch] == 0)
+            {
+                return 0u;
+            }
+            return (uint)(((ulong)duty[ch] * 100UL) / period[ch]);
+        }
+
+        public string DumpChannelState(int ch)
+        {
+            if (!IsValidChannel(ch))
+            {
+                return $"ch{ch}: INVALID";
+            }
+            return $"ch{ch}: ctrl=0x{ctrl[ch]:X} enabled={IsChannelEnabled(ch)} output_active={IsChannelOutputActive(ch)} period={period[ch]} duty={duty[ch]} duty_pct={GetChannelDutyPercent(ch)}% en_cnt={enableCount[ch]} dis_cnt={disableCount[ch]}";
+        }
+
+        public string DumpState()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"PWM total_writes={TotalWrites} invalid_accesses={InvalidAccessCount}");
+            for (int i = 0; i < ChannelCount; i++)
+            {
+                if (ctrl[i] != 0 || period[i] != 0 || duty[i] != 0 || enableCount[i] != 0 || disableCount[i] != 0)
+                {
+                    sb.Append(" | ").Append(DumpChannelState(i));
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static bool IsValidChannel(int ch)
+        {
+            return ch >= 0 && ch < ChannelCount;
+        }
+
+        private void UpdateOutput(int ch)
+        {
+            outputs[ch].Set(IsChannelOutputActive(ch));
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if (offset < 0 || offset >= ChannelCount * ChannelStride || (offset & 0x3) != 0)
+            {
+                InvalidAccessCount++;
+                this.Log(LogLevel.Warning, "PWM invalid read at offset 0x{0:X}", offset);
+                return 0u;
+            }
+
+            int ch = (int)(offset / ChannelStride);
+            long reg = offset % ChannelStride;
+
+            switch (reg)
+            {
+                case 0x00: // CTRL
+                    return ctrl[ch];
+                case 0x04: // PERIOD
+                    return period[ch];
+                case 0x08: // DUTY
+                    return duty[ch];
+                default:
+                    InvalidAccessCount++;
+                    this.Log(LogLevel.Warning, "PWM invalid register read ch{0} offset 0x{1:X}", ch, reg);
+                    return 0u;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if (offset < 0 || offset >= ChannelCount * ChannelStride || (offset & 0x3) != 0)
+            {
+                InvalidAccessCount++;
+                this.Log(LogLevel.Warning, "PWM invalid write at offset 0x{0:X} val=0x{1:X}", offset, value);
+                return;
+            }
+
+            int ch = (int)(offset / ChannelStride);
+            long reg = offset % ChannelStride;
+            TotalWrites++;
+
+            switch (reg)
+            {
+                case 0x00: // CTRL: bit 0 = ENABLE
+                {
+                    bool wasEnabled = (ctrl[ch] & 0x1u) != 0;
+                    ctrl[ch] = value;
+                    bool nowEnabled = (ctrl[ch] & 0x1u) != 0;
+                    if (!wasEnabled && nowEnabled)
+                    {
+                        enableCount[ch]++;
+                        this.Log(LogLevel.Info, "PWM ch{0} ENABLED (ctrl=0x{1:X}, period={2}, duty={3}, duty_pct={4}%)",
+                            ch, ctrl[ch], period[ch], duty[ch], GetChannelDutyPercent(ch));
+                    }
+                    else if (wasEnabled && !nowEnabled)
+                    {
+                        disableCount[ch]++;
+                        this.Log(LogLevel.Info, "PWM ch{0} DISABLED (ctrl=0x{1:X}, period={2}, duty={3}, duty_pct={4}%)",
+                            ch, ctrl[ch], period[ch], duty[ch], GetChannelDutyPercent(ch));
+                    }
+                    UpdateOutput(ch);
+                    break;
+                }
+                case 0x04: // PERIOD
+                {
+                    if (period[ch] != value)
+                    {
+                        period[ch] = value;
+                        this.Log(LogLevel.Info, "PWM ch{0} PERIOD={1}", ch, value);
+                    }
+                    UpdateOutput(ch);
+                    break;
+                }
+                case 0x08: // DUTY
+                {
+                    if (duty[ch] != value)
+                    {
+                        duty[ch] = value;
+                        this.Log(LogLevel.Info, "PWM ch{0} DUTY={1} (duty_pct={2}%)",
+                            ch, value, GetChannelDutyPercent(ch));
+                    }
+                    UpdateOutput(ch);
+                    break;
+                }
+                default:
+                    InvalidAccessCount++;
+                    this.Log(LogLevel.Warning, "PWM invalid register write ch{0} offset 0x{1:X} val=0x{2:X}", ch, reg, value);
+                    break;
+            }
+        }
+    }
+}
+

@@ -5,6 +5,7 @@ on:
     paths:
       - "platform/boards/aries_v3/**"
       - "delivery/targets/**/riscv32_aries*"
+      - "delivery/targets/renode/**"
       - "core/arch/riscv/**"
       - "core/kernel/**"
       - "core/drivers/thejas32/**"
@@ -157,6 +158,9 @@ jobs:
           ./nirmaan doctor --profile renode
           python3 tools/build.py all \
             --target-yaml delivery/targets/renode/riscv32_aries_v3_micro.yaml \
+            --smoke
+          python3 tools/build.py all \
+            --target-yaml delivery/targets/renode/riscv32_aries_v3_robotics.yaml \
             --smoke
           python3 tools/build.py all \
             --target-yaml delivery/targets/renode/riscv32_aries_v3_rt_bench.yaml \
