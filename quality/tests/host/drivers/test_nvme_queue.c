@@ -646,7 +646,7 @@ static void test_sim_identify_and_admin(void) {
     CHECK(nvme_parse_namespace_identify(fx.idbuf, NVME_IDENTIFY_SIZE, 1U, &ctrl,
                                         4096U, &ns) == NVME_CODEC_OK);
     CHECK(ns.logical_block_size == 512U && ns.capacity_bytes == (uint64_t)SIM_BLOCKS * 512ULL);
-    CHECK(ns.max_transfer_bytes == 8192U);
+    CHECK(ns.max_transfer_bytes == 16384U);
 
     /* Wrong namespace ID is rejected by the model. */
     CHECK(nvme_cmd_identify(0U, 2U, NVME_CNS_NAMESPACE, DMA_ID_BASE, 0U, &cmd) == NVME_CODEC_OK);

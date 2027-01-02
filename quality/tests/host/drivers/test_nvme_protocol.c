@@ -298,7 +298,7 @@ static void build_ctrl_fixture(uint8_t buf[4096]) {
     wr_padded(buf + 4, 20, "BHSN123456");
     wr_padded(buf + 24, 40, "Bharat Sim NVMe Controller");
     wr_padded(buf + 64, 8, "1.2.3");
-    buf[77] = 2U; /* MDTS = 2 pages */
+    buf[77] = 2U; /* MDTS = 2^2 minimum memory pages */
     wr16(buf + 78, 7U);
     wr32(buf + 80, 0x00010400U);
     buf[512] = 0x44U; /* min=4, max=4 => 16 entries */
@@ -343,10 +343,36 @@ static void test_namespace_parsing(void) {
 
     uint32_t max_bytes = 0U;
     CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OK);
-    CHECK(max_bytes == 8192U);
+    CHECK(max_bytes == 16384U);
     CHECK(nvme_controller_max_transfer_bytes(&ctrl, 2048U, &max_bytes) == NVME_CODEC_INVALID_ARGUMENT);
+
+    ctrl.mdts = 1U;
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 8192U);
+    ctrl.mdts = 4U;
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 65536U);
+    ctrl.mdts = 5U;
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 131072U);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 8192U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 262144U);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 65536U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 2097152U);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 0U, &max_bytes) == NVME_CODEC_INVALID_ARGUMENT);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 6144U, &max_bytes) == NVME_CODEC_INVALID_ARGUMENT);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 131072U, &max_bytes) == NVME_CODEC_INVALID_ARGUMENT);
+    ctrl.mdts = 20U;
+    max_bytes = 123U;
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OVERFLOW);
+    CHECK(max_bytes == 123U);
+    ctrl.mdts = 255U;
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OVERFLOW);
+    CHECK(max_bytes == 123U);
     ctrl.mdts = 0U;
     CHECK(nvme_controller_max_transfer_bytes(&ctrl, 4096U, &max_bytes) == NVME_CODEC_OK);
+    CHECK(max_bytes == 0U);
+    CHECK(nvme_controller_max_transfer_bytes(&ctrl, 0U, &max_bytes) == NVME_CODEC_OK);
     CHECK(max_bytes == 0U);
 
     /* Invalid controller responses. */
@@ -383,7 +409,11 @@ static void test_namespace_parsing(void) {
     CHECK(ns.logical_block_size == 512U);
     CHECK(ns.capacity_bytes == 512000ULL);
     CHECK(ns.active_lba_format == 0U);
-    CHECK(ns.max_transfer_bytes == 8192U);
+    CHECK(ns.max_transfer_bytes == 16384U);
+
+    build_ns_fixture(nsbuf, 1000U, 800U, 400U, 1U, 0U, lbaf512, lbaf4096);
+    CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 1U, &ctrl, 4096U, &ns) == NVME_CODEC_OK);
+    CHECK(ns.nsze == 1000U && ns.ncap == 800U && ns.nuse == 400U);
 
     build_ns_fixture(nsbuf, 1000U, 1000U, 10U, 1U, 1U, lbaf512, lbaf4096);
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 2U, &ctrl, 4096U, &ns) == NVME_CODEC_OK);
@@ -398,9 +428,9 @@ static void test_namespace_parsing(void) {
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 0xFFFFFFFFU, &ctrl, 4096U, &ns) == NVME_CODEC_INVALID_ARGUMENT);
     build_ns_fixture(nsbuf, 0U, 0U, 0U, 0U, 0U, lbaf512, 0U);
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 1U, &ctrl, 4096U, &ns) == NVME_CODEC_INVALID_ARGUMENT);
-    build_ns_fixture(nsbuf, 100U, 99U, 0U, 0U, 0U, lbaf512, 0U);
+    build_ns_fixture(nsbuf, 100U, 101U, 0U, 0U, 0U, lbaf512, 0U);
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 1U, &ctrl, 4096U, &ns) == NVME_CODEC_INVALID_ARGUMENT);
-    build_ns_fixture(nsbuf, 100U, 100U, 101U, 0U, 0U, lbaf512, 0U);
+    build_ns_fixture(nsbuf, 200U, 100U, 101U, 0U, 0U, lbaf512, 0U);
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 1U, &ctrl, 4096U, &ns) == NVME_CODEC_INVALID_ARGUMENT);
     build_ns_fixture(nsbuf, 100U, 100U, 0U, 64U, 0U, lbaf512, 0U);
     CHECK(nvme_parse_namespace_identify(nsbuf, sizeof(nsbuf), 1U, &ctrl, 4096U, &ns) == NVME_CODEC_INVALID_ARGUMENT);

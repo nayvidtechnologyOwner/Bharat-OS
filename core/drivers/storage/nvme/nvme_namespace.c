@@ -101,7 +101,7 @@ nvme_codec_status_t nvme_parse_controller_identify(const uint8_t *buf,
 }
 
 nvme_codec_status_t nvme_controller_max_transfer_bytes(const nvme_controller_info_t *ctrl,
-                                                       uint32_t page_size,
+                                                       uint32_t min_page_size,
                                                        uint32_t *out_bytes)
 {
     if (!ctrl || !ctrl->valid || !out_bytes) {
@@ -111,15 +111,16 @@ nvme_codec_status_t nvme_controller_max_transfer_bytes(const nvme_controller_inf
         *out_bytes = 0U;
         return NVME_CODEC_OK;
     }
-    if (page_size < NVME_DMA_PAGE_MIN || page_size > NVME_DMA_PAGE_MAX ||
-        (page_size & (page_size - 1U)) != 0U) {
+    if (min_page_size < NVME_DMA_PAGE_MIN ||
+        min_page_size > NVME_DMA_PAGE_MAX ||
+        (min_page_size & (min_page_size - 1U)) != 0U) {
         return NVME_CODEC_INVALID_ARGUMENT;
     }
-    uint64_t bytes = (uint64_t)ctrl->mdts * (uint64_t)page_size;
-    if (bytes > 0xFFFFFFFFULL || bytes == 0U) {
+    if (ctrl->mdts >= 32U ||
+        min_page_size > (UINT32_MAX >> ctrl->mdts)) {
         return NVME_CODEC_OVERFLOW;
     }
-    *out_bytes = (uint32_t)bytes;
+    *out_bytes = min_page_size << ctrl->mdts;
     return NVME_CODEC_OK;
 }
 
@@ -139,7 +140,7 @@ nvme_codec_status_t nvme_parse_namespace_identify(const uint8_t *buf,
     uint64_t nsze = nvme_le64_get(buf + NVME_ID_NS_NSZE);
     uint64_t ncap = nvme_le64_get(buf + NVME_ID_NS_NCAP);
     uint64_t nuse = nvme_le64_get(buf + NVME_ID_NS_NUSE);
-    if (nsze == 0U || ncap < nsze || nuse > nsze) {
+    if (nsze == 0U || ncap > nsze || nuse > ncap) {
         return NVME_CODEC_INVALID_ARGUMENT;
     }
     uint8_t nlbaf = buf[NVME_ID_NS_NLBAF];

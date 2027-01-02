@@ -80,10 +80,10 @@ nvme_codec_status_t nvme_parse_ns_list(const uint8_t *buf, size_t len,
                                        uint32_t *out, size_t capacity,
                                        size_t *out_count);
 
-/* Maximum data transfer size in bytes from controller MDTS and page size.
- * Returns 0 when MDTS is 0 (controller reports no limit). */
+/* Maximum data transfer size in bytes: 2^MDTS times the controller's minimum
+ * memory page size. Returns 0 when MDTS is 0 (controller reports no limit). */
 nvme_codec_status_t nvme_controller_max_transfer_bytes(const nvme_controller_info_t *ctrl,
-                                                       uint32_t page_size,
+                                                       uint32_t min_page_size,
                                                        uint32_t *out_bytes);
 
 #ifdef __cplusplus
