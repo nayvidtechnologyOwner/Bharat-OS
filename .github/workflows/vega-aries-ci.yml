@@ -160,6 +160,9 @@ jobs:
             --target-yaml delivery/targets/renode/riscv32_aries_v3_micro.yaml \
             --smoke
           python3 tools/build.py all \
+            --target-yaml delivery/targets/renode/riscv32_aries_v3_sensor.yaml \
+            --smoke
+          python3 tools/build.py all \
             --target-yaml delivery/targets/renode/riscv32_aries_v3_robotics.yaml \
             --smoke
           python3 tools/build.py all \

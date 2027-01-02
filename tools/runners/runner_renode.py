@@ -369,8 +369,9 @@ def run_renode(
         "gpioPortC: Attempted Byte write isn't supported",
     ]
 
-    # Add ARIES v3 / ECU / Robotics markers
+    # Add ARIES v3 / ECU / Robotics / Sensor markers
     is_robotics = "robotics" in target_name.lower()
+    is_sensor = "sensor" in target_name.lower()
     if "aries_v3" in target_name.lower():
         required_markers.append("SCENARIO_COMPLETE: PASS")
     if is_robotics:
@@ -381,6 +382,17 @@ def run_renode(
             "[APP-004] FAULT=STALE_ENCODER -> SAFE_STATE",
             "PWM ch0 DISABLED (ctrl=0x0",
             "[APP-004] Robotics safe-state demo verified: PASS",
+        ])
+    if is_sensor:
+        required_markers.extend([
+            "[APP-002] Industrial Environmental Sensor Monitor",
+            "SRC=HW_I2C",
+            "temp_x10=253 hum_x10=460",
+            "[APP-002] Sensor monitor verified (rx=4 i2c_faults=0): PASS",
+        ])
+        forbidden_markers.extend([
+            "SRC=SIM_FIXTURE",
+            "I2C_UNAVAILABLE",
         ])
     if "ecu" in target_name.lower():
         required_markers.extend([
@@ -561,6 +573,56 @@ def run_renode(
                 failure_observed = True
                 failure_reason = f"Unexpected final PWM safe-state: {pwm_final_state}"
 
+        i2c_final_state: Optional[str] = None
+        sensor_final_state: Optional[str] = None
+        if is_sensor and not failure_observed and proc and proc.poll() is None and proc.stdin:
+            try:
+                proc.stdin.write("pause\nsysbus.i2c0 DumpState\nsysbus.i2c0.envSensor DumpState\n")
+                proc.stdin.flush()
+                query_deadline = time.time() + 1.5
+                while time.time() < query_deadline:
+                    try:
+                        source, line = q.get(timeout=0.1)
+                        sys.stdout.write(f"[{source}] {line}")
+                        sys.stdout.flush()
+                        log_lines.append(line)
+                        if "I2C en=" in line:
+                            i2c_final_state = line.strip()
+                        elif "EnvSensor present=" in line:
+                            sensor_final_state = line.strip()
+                        if i2c_final_state and sensor_final_state:
+                            break
+                    except queue.Empty:
+                        continue
+            except Exception:
+                pass
+            if not i2c_final_state or not sensor_final_state:
+                failure_observed = True
+                failure_reason = "Failed to read final sysbus.i2c0 / envSensor DumpState from Renode monitor."
+            else:
+                import re
+                m_txns = re.search(r"\btxns=(\d+)\b", i2c_final_state)
+                m_rx = re.search(r"\brx_bytes=(\d+)\b", i2c_final_state)
+                m_rd_txns = re.search(r"\brd_txns=(\d+)\b", sensor_final_state)
+                m_bytes_rd = re.search(r"\bbytes_rd=(\d+)\b", sensor_final_state)
+                txns_val = int(m_txns.group(1)) if m_txns else 0
+                rx_val = int(m_rx.group(1)) if m_rx else 0
+                rd_txns_val = int(m_rd_txns.group(1)) if m_rd_txns else 0
+                bytes_rd_val = int(m_bytes_rd.group(1)) if m_bytes_rd else 0
+                if (
+                    "en=True" not in i2c_final_state
+                    or "prer=0x00C7" not in i2c_final_state
+                    or "faults=0" not in i2c_final_state
+                    or "addrs=[0x44]" not in i2c_final_state
+                    or txns_val < 4
+                    or rx_val < 16
+                    or "present=True" not in sensor_final_state
+                    or rd_txns_val < 4
+                    or bytes_rd_val < 16
+                ):
+                    failure_observed = True
+                    failure_reason = f"Unexpected final I2C/sensor state: i2c=({i2c_final_state}) sensor=({sensor_final_state})"
+
     except KeyboardInterrupt:
         print("\n[Renode Runner] Terminated by user.")
         failure_observed = True
@@ -636,6 +698,10 @@ def run_renode(
     }
     if pwm_final_state is not None:
         evidence_data["pwm_final_state"] = pwm_final_state
+    if i2c_final_state is not None:
+        evidence_data["i2c_final_state"] = i2c_final_state
+    if sensor_final_state is not None:
+        evidence_data["sensor_final_state"] = sensor_final_state
 
     try:
         evidence_file.write_text(json.dumps(evidence_data, indent=2), encoding="utf-8")

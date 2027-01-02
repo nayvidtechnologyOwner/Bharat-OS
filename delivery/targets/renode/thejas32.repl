@@ -6,13 +6,14 @@
 //   - THEJAS32 Timer0/1/2 (0x10000A00) via custom C# model Thejas32Timer -> PLIC sources 7,8,9
 //   - THEJAS32 GPIO0/GPIO1 (0x10080000 / 0x10180000) via custom C# model Thejas32Gpio (address-masked)
 //   - THEJAS32 PWM (0x10400000) via custom C# model Thejas32Pwm (8 channels, register-level state & enable/disable; cycle-accurate electrical waveform not modeled)
+//   - THEJAS32 I2C0/I2C1 (0x10000800 / 0x10000900) via custom C# model Thejas32I2c (OpenCores-compatible register interface, START/STOP/ACK/NACK, fault injection)
 //   - THEJAS32 PLIC (0x20010000) -> CPU MEIP (mcause 11)
 //   - THEJAS32 UART0/1/2 (0x10000100..0x10000300) via NS16550 wideRegisters
 //
 // Substitute / Unmodeled peripherals:
 //   - clint (0x02000000): Present ONLY as Renode's required RV32 timeProvider;
 //     OS timekeeping uses THEJAS32 Timer0 (0x10000A00 -> PLIC), NOT CLINT.
-//   - SPI0/1, I2C0/1: Not natively modeled in Renode; drivers return
+//   - SPI0/1: Not natively modeled in Renode; drivers return
 //     explicit fault/timeout status when hardware does not respond.
 
 cpu: CPU.RiscV32 @ sysbus
@@ -46,6 +47,10 @@ gpio0: GPIOPort.Thejas32Gpio @ sysbus 0x10080000
 
 // THEJAS32 PWM (8 channels, stride 0x10)
 pwm: PWM.Thejas32Pwm @ sysbus 0x10400000
+
+// THEJAS32 I2C0 / I2C1
+i2c0: I2C.Thejas32I2c @ sysbus 0x10000800
+i2c1: I2C.Thejas32I2c @ sysbus 0x10000900
 
 // THEJAS32 UART0/1/2 (16550-compatible)
 uart0: UART.NS16550 @ sysbus 0x10000100

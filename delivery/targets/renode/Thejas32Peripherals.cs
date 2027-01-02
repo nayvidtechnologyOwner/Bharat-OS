@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
@@ -393,4 +394,549 @@ namespace Antmicro.Renode.Peripherals.PWM
         }
     }
 }
+
+namespace Antmicro.Renode.Peripherals.I2C
+{
+    public interface IThejas32I2cDevice : II2CPeripheral
+    {
+        bool Present { get; set; }
+        bool ForceAddressNack { get; set; }
+        bool ForceDataNack { get; set; }
+        bool ForceStuckBus { get; set; }
+        uint TransferDelayReads { get; set; }
+        void OnTransactionStart(bool isRead);
+        bool WriteByte(byte value);
+        byte ReadByte(bool masterAck);
+        void OnTransactionStop();
+        string DumpState();
+    }
+
+    public class Thejas32EnvSensor : IThejas32I2cDevice
+    {
+        private readonly byte[] sampleBytes = new byte[4];
+        private int readIndex;
+
+        public bool Present { get; set; } = true;
+        public bool ForceAddressNack { get; set; }
+        public bool ForceDataNack { get; set; }
+        public bool ForceStuckBus { get; set; }
+        public uint TransferDelayReads { get; set; }
+
+        public uint ReadTransactions { get; private set; }
+        public uint WriteTransactions { get; private set; }
+        public uint BytesRead { get; private set; }
+        public uint BytesWritten { get; private set; }
+
+        public Thejas32EnvSensor()
+        {
+            Reset();
+        }
+
+        public void Reset()
+        {
+            // Deterministic synthetic fixture distinct from APP_002 fallback (250, 450):
+            // raw[0]=0x03 -> temp_x10=253 (25.3 C), raw[2]=0x0A -> hum_x10=460 (46.0 %)
+            sampleBytes[0] = 0x03;
+            sampleBytes[1] = 0x12;
+            sampleBytes[2] = 0x0A;
+            sampleBytes[3] = 0x34;
+            readIndex = 0;
+            Present = true;
+            ForceAddressNack = false;
+            ForceDataNack = false;
+            ForceStuckBus = false;
+            TransferDelayReads = 0;
+            ReadTransactions = 0;
+            WriteTransactions = 0;
+            BytesRead = 0;
+            BytesWritten = 0;
+        }
+
+        public void SetSampleBytes(byte b0, byte b1, byte b2, byte b3)
+        {
+            sampleBytes[0] = b0;
+            sampleBytes[1] = b1;
+            sampleBytes[2] = b2;
+            sampleBytes[3] = b3;
+        }
+
+        public void SetTemperatureHumidityFixture(int tempTenthsC, int humidityTenthsPct)
+        {
+            int tDelta = tempTenthsC - 250;
+            if (tDelta < 0) tDelta = 0;
+            if (tDelta > 15) tDelta = 15;
+            int hDelta = humidityTenthsPct - 450;
+            if (hDelta < 0) hDelta = 0;
+            if (hDelta > 31) hDelta = 31;
+            sampleBytes[0] = (byte)(tDelta & 0x0F);
+            sampleBytes[2] = (byte)(hDelta & 0x1F);
+        }
+
+        public void OnTransactionStart(bool isRead)
+        {
+            readIndex = 0;
+            if (isRead)
+            {
+                ReadTransactions++;
+            }
+            else
+            {
+                WriteTransactions++;
+            }
+        }
+
+        public bool WriteByte(byte value)
+        {
+            BytesWritten++;
+            return !ForceDataNack;
+        }
+
+        public byte ReadByte(bool masterAck)
+        {
+            byte val = sampleBytes[readIndex % sampleBytes.Length];
+            readIndex++;
+            BytesRead++;
+            return val;
+        }
+
+        public void OnTransactionStop()
+        {
+            readIndex = 0;
+        }
+
+        public void Write(byte[] data)
+        {
+            if (data == null) return;
+            OnTransactionStart(false);
+            foreach (byte b in data)
+            {
+                WriteByte(b);
+            }
+        }
+
+        public byte[] Read(int count)
+        {
+            OnTransactionStart(true);
+            var result = new byte[count];
+            for (int i = 0; i < count; i++)
+            {
+                result[i] = ReadByte(i + 1 < count);
+            }
+            return result;
+        }
+
+        public void FinishTransmission()
+        {
+            OnTransactionStop();
+        }
+
+        public string DumpState()
+        {
+            return $"EnvSensor present={Present} addr_nack={ForceAddressNack} data_nack={ForceDataNack} stuck={ForceStuckBus} delay={TransferDelayReads} rd_txns={ReadTransactions} wr_txns={WriteTransactions} bytes_rd={BytesRead} bytes_wr={BytesWritten} fixture=[0x{sampleBytes[0]:X2},0x{sampleBytes[1]:X2},0x{sampleBytes[2]:X2},0x{sampleBytes[3]:X2}]";
+        }
+    }
+
+    public class Thejas32I2c : SimpleContainer<II2CPeripheral>, IDoubleWordPeripheral, IKnownSize
+    {
+        private const long RegPrerLo = 0x00;
+        private const long RegPrerHi = 0x04;
+        private const long RegCtr = 0x08;
+        private const long RegTxrRxr = 0x0C;
+        private const long RegCrSr = 0x10;
+
+        private const uint CtrEn = 0x80u;
+        private const uint CtrIen = 0x40u;
+
+        private const uint CrSta = 0x80u;
+        private const uint CrSto = 0x40u;
+        private const uint CrRd = 0x20u;
+        private const uint CrWr = 0x10u;
+        private const uint CrNack = 0x08u;
+        private const uint CrIack = 0x01u;
+
+        private const uint SrRxAck = 0x80u;
+        private const uint SrBusy = 0x40u;
+        private const uint SrAl = 0x20u;
+        private const uint SrTip = 0x02u;
+        private const uint SrIf = 0x01u;
+
+        private readonly HashSet<byte> addressedDevices = new HashSet<byte>();
+
+        private uint prerLo;
+        private uint prerHi;
+        private uint ctr;
+        private uint txr;
+        private uint rxr;
+        private uint sr;
+
+        private bool awaitingAddress;
+        private bool busBusy;
+        private bool currentDirIsRead;
+        private bool transactionActive;
+        private II2CPeripheral currentDevice;
+        private uint pendingTipReads;
+
+        public bool ForceBusStuck { get; set; }
+        public uint TransferDelayReads { get; set; }
+
+        public uint StartCount { get; private set; }
+        public uint RepeatedStartCount { get; private set; }
+        public uint StopCount { get; private set; }
+        public uint BytesTransmitted { get; private set; }
+        public uint BytesReceived { get; private set; }
+        public uint AckCount { get; private set; }
+        public uint NackCount { get; private set; }
+        public uint CompletedTransactions { get; private set; }
+        public uint InjectedFaultCount { get; private set; }
+        public uint InvalidAccessCount { get; private set; }
+        public byte LastAddress { get; private set; }
+
+        public bool IsEnabled => (ctr & CtrEn) != 0;
+        public uint Prescaler => (prerHi << 8) | prerLo;
+        public string BusState => ForceBusStuck ? "STUCK" : (busBusy ? "BUSY" : "IDLE");
+
+        public long Size => 0x100;
+
+        public Thejas32I2c(IMachine machine) : base(machine)
+        {
+            Reset();
+        }
+
+        public void SetDevicePresent(int address, bool present)
+        {
+            if (ChildCollection.TryGetValue(address, out var dev) && dev is IThejas32I2cDevice td)
+            {
+                td.Present = present;
+            }
+        }
+
+        public override void Reset()
+        {
+            prerLo = 0;
+            prerHi = 0;
+            ctr = 0;
+            txr = 0;
+            rxr = 0;
+            sr = 0;
+            awaitingAddress = false;
+            busBusy = false;
+            currentDirIsRead = false;
+            transactionActive = false;
+            currentDevice = null;
+            pendingTipReads = 0;
+
+            ForceBusStuck = false;
+            TransferDelayReads = 0;
+
+            StartCount = 0;
+            RepeatedStartCount = 0;
+            StopCount = 0;
+            BytesTransmitted = 0;
+            BytesReceived = 0;
+            AckCount = 0;
+            NackCount = 0;
+            CompletedTransactions = 0;
+            InjectedFaultCount = 0;
+            InvalidAccessCount = 0;
+            LastAddress = 0;
+            addressedDevices.Clear();
+        }
+
+        public string GetAddressedDevicesSummary()
+        {
+            if (addressedDevices.Count == 0)
+            {
+                return "none";
+            }
+            var sorted = new List<byte>(addressedDevices);
+            sorted.Sort();
+            var parts = new List<string>(sorted.Count);
+            foreach (byte a in sorted)
+            {
+                parts.Add($"0x{a:X2}");
+            }
+            return string.Join(",", parts);
+        }
+
+        public string DumpState()
+        {
+            return $"I2C en={IsEnabled} prer=0x{Prescaler:X4} state={BusState} sr=0x{sr:X2} starts={StartCount} rep_starts={RepeatedStartCount} stops={StopCount} tx_bytes={BytesTransmitted} rx_bytes={BytesReceived} acks={AckCount} nacks={NackCount} txns={CompletedTransactions} faults={InjectedFaultCount} invalid={InvalidAccessCount} last_addr=0x{LastAddress:X2} addrs=[{GetAddressedDevicesSummary()}]";
+        }
+
+        private uint ComputeStatus()
+        {
+            bool stuck = ForceBusStuck || (currentDevice is IThejas32I2cDevice td && td.ForceStuckBus);
+            if (stuck)
+            {
+                sr |= SrTip | SrBusy;
+                return sr;
+            }
+
+            if (pendingTipReads > 0)
+            {
+                pendingTipReads--;
+                if (pendingTipReads == 0)
+                {
+                    sr &= ~SrTip;
+                    sr |= SrIf;
+                }
+            }
+            return sr;
+        }
+
+        private void StartTipDelay(II2CPeripheral dev)
+        {
+            uint delay = TransferDelayReads;
+            if (dev is IThejas32I2cDevice td && td.TransferDelayReads > delay)
+            {
+                delay = td.TransferDelayReads;
+            }
+            if (ForceBusStuck || (dev is IThejas32I2cDevice td2 && td2.ForceStuckBus))
+            {
+                InjectedFaultCount++;
+                sr |= SrTip;
+                return;
+            }
+            if (delay > 0)
+            {
+                pendingTipReads = delay;
+                sr |= SrTip;
+            }
+            else
+            {
+                pendingTipReads = 0;
+                sr &= ~SrTip;
+                sr |= SrIf;
+            }
+        }
+
+        public uint ReadDoubleWord(long offset)
+        {
+            if (offset < 0 || offset > RegCrSr || (offset & 0x3) != 0)
+            {
+                InvalidAccessCount++;
+                this.Log(LogLevel.Warning, "I2C invalid read at offset 0x{0:X}", offset);
+                return 0u;
+            }
+
+            switch (offset)
+            {
+                case RegPrerLo:
+                    return prerLo;
+                case RegPrerHi:
+                    return prerHi;
+                case RegCtr:
+                    return ctr;
+                case RegTxrRxr:
+                    return rxr;
+                case RegCrSr:
+                    return ComputeStatus();
+                default:
+                    InvalidAccessCount++;
+                    return 0u;
+            }
+        }
+
+        public void WriteDoubleWord(long offset, uint value)
+        {
+            if (offset < 0 || offset > RegCrSr || (offset & 0x3) != 0)
+            {
+                InvalidAccessCount++;
+                this.Log(LogLevel.Warning, "I2C invalid write at offset 0x{0:X} val=0x{1:X}", offset, value);
+                return;
+            }
+
+            switch (offset)
+            {
+                case RegPrerLo:
+                    prerLo = value & 0xFFu;
+                    break;
+                case RegPrerHi:
+                    prerHi = value & 0xFFu;
+                    break;
+                case RegCtr:
+                    ctr = value & (CtrEn | CtrIen);
+                    break;
+                case RegTxrRxr:
+                    txr = value & 0xFFu;
+                    break;
+                case RegCrSr:
+                    HandleCommand(value & 0xFFu);
+                    break;
+                default:
+                    InvalidAccessCount++;
+                    break;
+            }
+        }
+
+        private void HandleCommand(uint cr)
+        {
+            if ((cr & CrIack) != 0)
+            {
+                sr &= ~SrIf;
+            }
+
+            if (!IsEnabled)
+            {
+                return;
+            }
+
+            if ((cr & CrSta) != 0)
+            {
+                StartCount++;
+                if (busBusy)
+                {
+                    RepeatedStartCount++;
+                }
+                busBusy = true;
+                awaitingAddress = true;
+                sr |= SrBusy;
+            }
+
+            if ((cr & CrWr) != 0)
+            {
+                if (awaitingAddress)
+                {
+                    awaitingAddress = false;
+                    byte addr7 = (byte)((txr >> 1) & 0x7Fu);
+                    bool isRead = (txr & 0x01u) != 0;
+                    LastAddress = addr7;
+                    addressedDevices.Add(addr7);
+
+                    if (ChildCollection.TryGetValue(addr7, out var dev))
+                    {
+                        bool present = true;
+                        bool forceNack = false;
+                        if (dev is IThejas32I2cDevice td)
+                        {
+                            present = td.Present;
+                            forceNack = td.ForceAddressNack;
+                        }
+
+                        if (present && !forceNack)
+                        {
+                            currentDevice = dev;
+                            currentDirIsRead = isRead;
+                            transactionActive = true;
+                            sr &= ~SrRxAck;
+                            AckCount++;
+                            if (dev is IThejas32I2cDevice tdStart)
+                            {
+                                tdStart.OnTransactionStart(isRead);
+                            }
+                            this.Log(LogLevel.Debug, "I2C ADDR 0x{0:X2} ({1}) -> ACK", addr7, isRead ? "R" : "W");
+                        }
+                        else
+                        {
+                            currentDevice = null;
+                            transactionActive = false;
+                            sr |= SrRxAck;
+                            NackCount++;
+                            InjectedFaultCount++;
+                            this.Log(LogLevel.Info, "I2C ADDR 0x{0:X2} ({1}) -> NACK (present={2}, force_nack={3})", addr7, isRead ? "R" : "W", present, forceNack);
+                        }
+                    }
+                    else
+                    {
+                        currentDevice = null;
+                        transactionActive = false;
+                        sr |= SrRxAck;
+                        NackCount++;
+                        this.Log(LogLevel.Info, "I2C ADDR 0x{0:X2} ({1}) -> NACK (no device)", addr7, isRead ? "R" : "W");
+                    }
+                    StartTipDelay(currentDevice);
+                }
+                else
+                {
+                    BytesTransmitted++;
+                    if (currentDevice != null && !currentDirIsRead)
+                    {
+                        bool ack = true;
+                        if (currentDevice is IThejas32I2cDevice td)
+                        {
+                            ack = td.WriteByte((byte)txr);
+                        }
+                        else
+                        {
+                            currentDevice.Write(new[] { (byte)txr });
+                        }
+                        if (ack)
+                        {
+                            sr &= ~SrRxAck;
+                            AckCount++;
+                        }
+                        else
+                        {
+                            sr |= SrRxAck;
+                            NackCount++;
+                            InjectedFaultCount++;
+                        }
+                    }
+                    else
+                    {
+                        sr |= SrRxAck;
+                        NackCount++;
+                    }
+                    StartTipDelay(currentDevice);
+                }
+            }
+            else if ((cr & CrRd) != 0)
+            {
+                bool masterAck = (cr & CrNack) == 0;
+                if (currentDevice != null && currentDirIsRead)
+                {
+                    byte val;
+                    if (currentDevice is IThejas32I2cDevice td)
+                    {
+                        val = td.ReadByte(masterAck);
+                    }
+                    else
+                    {
+                        var buf = currentDevice.Read(1);
+                        val = (buf != null && buf.Length > 0) ? buf[0] : (byte)0xFF;
+                    }
+                    rxr = val;
+                    BytesReceived++;
+                    if (masterAck)
+                    {
+                        AckCount++;
+                    }
+                    else
+                    {
+                        NackCount++;
+                    }
+                }
+                else
+                {
+                    rxr = 0xFFu;
+                    NackCount++;
+                }
+                StartTipDelay(currentDevice);
+            }
+
+            if ((cr & CrSto) != 0)
+            {
+                StopCount++;
+                if (transactionActive)
+                {
+                    CompletedTransactions++;
+                    transactionActive = false;
+                }
+                if (currentDevice is IThejas32I2cDevice tdStop)
+                {
+                    tdStop.OnTransactionStop();
+                }
+                else
+                {
+                    currentDevice?.FinishTransmission();
+                }
+                currentDevice = null;
+                awaitingAddress = false;
+                busBusy = false;
+                sr &= ~SrBusy;
+            }
+        }
+    }
+}
+
 

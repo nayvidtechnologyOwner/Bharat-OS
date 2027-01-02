@@ -31,6 +31,10 @@ static void sim_write(void *ctx, uintptr_t base, uint32_t off, uint32_t val) {
 
 static uint32_t sim_now(void *ctx) { (void)ctx; return sim_time; }
 
+static void sim_write_stuck(void *ctx, uintptr_t base, uint32_t off, uint32_t val) {
+    (void)ctx; (void)base; (void)off; (void)val;
+}
+
 static thejas32_i2c_hw_ops_t sim_ops = {
     .read_reg = sim_read,
     .write_reg = sim_write,
@@ -82,6 +86,24 @@ int main(void) {
     thejas32_i2c_backend_deinit(&backend);
     assert(!i2c_controller_is_registered(&backend.controller));
     printf("cleanup ok\n");
+
+    /* Missing now_ms callback with TIP stuck must fail closed with I2C_ERR_TIMEOUT (no unbounded poll) */
+    sim_cr_sr = THEJAS32_I2C_SR_TIP;
+    thejas32_i2c_hw_ops_t no_clock_ops = {
+        .read_reg = sim_read,
+        .write_reg = sim_write_stuck,
+        .now_ms = NULL,
+    };
+    thejas32_i2c_backend_t noclock_backend;
+    memset(&noclock_backend, 0, sizeof(noclock_backend));
+    assert(thejas32_i2c_backend_init(&noclock_backend, 1, "thejas_i2c1_noclock",
+                                    THEJAS32_I2C1_BASE, 50000000U, 100000U,
+                                    NULL, &no_clock_ops) == 0);
+    uint8_t dummy = 0;
+    i2c_msg_t stuck_msg = { .addr = 0x44, .flags = I2C_M_RD, .len = 1, .buf = &dummy };
+    assert(i2c_transfer(&noclock_backend.controller, &stuck_msg, 1) == I2C_ERR_TIMEOUT);
+    thejas32_i2c_backend_deinit(&noclock_backend);
+    printf("missing now_ms fail-closed ok\n");
 
     printf("All THEJAS32 I2C adapter tests passed!\n");
     return 0;

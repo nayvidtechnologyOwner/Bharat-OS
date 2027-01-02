@@ -24,17 +24,16 @@ static void hw_write(thejas32_i2c_backend_t *b, uintptr_t base, uint32_t off, ui
     *((volatile uint32_t *)(base + off)) = val;
 }
 
-static uint32_t hw_now(thejas32_i2c_backend_t *b) {
-    if (b && b->hw_ops && b->hw_ops->now_ms) {
-        return b->hw_ops->now_ms(b->hw_ctx);
-    }
-    return 0U;
-}
-
 static int wait_tip(thejas32_i2c_backend_t *b, uintptr_t base, uint32_t timeout_ms) {
-    uint32_t start = hw_now(b);
+    if ((hw_read(b, base, THEJAS32_I2C_SR) & THEJAS32_I2C_SR_TIP) == 0U) {
+        return 0;
+    }
+    if (!b || !b->hw_ops || !b->hw_ops->now_ms) {
+        return -1;
+    }
+    uint32_t start = b->hw_ops->now_ms(b->hw_ctx);
     while ((hw_read(b, base, THEJAS32_I2C_SR) & THEJAS32_I2C_SR_TIP) != 0U) {
-        if ((hw_now(b) - start) > timeout_ms) {
+        if ((b->hw_ops->now_ms(b->hw_ctx) - start) > timeout_ms) {
             return -1;
         }
     }
@@ -71,6 +70,9 @@ int thejas32_i2c_master_xfer(i2c_controller_t *ctrl, i2c_msg_t *msgs, int num) {
                 hw_write(b, base, THEJAS32_I2C_CR, cr);
                 if (wait_tip(b, base, 10U) != 0) return I2C_ERR_TIMEOUT;
                 if (msg->buf) msg->buf[i] = (uint8_t)(hw_read(b, base, THEJAS32_I2C_RXR) & 0xFFU);
+            }
+            if (msg->len == 0U) {
+                hw_write(b, base, THEJAS32_I2C_CR, THEJAS32_I2C_CR_STO);
             }
         } else {
             /* Write transaction */
