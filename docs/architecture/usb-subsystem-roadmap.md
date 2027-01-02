@@ -86,3 +86,22 @@ This document defines the phased implementation plan for USB support in Bharat-O
 - Completion metadata validation and stale/duplicate rejection.
 - Functional netdev lifecycle, link state, TX/RX delivery, bounded NCM path.
 - Host-tested only; no physical adapter qualification claimed.
+
+### Phase U10: USB Audio Class 1.0 Playback (BH-USB-P1-007D)
+- Portable USB Audio Class 1.0 descriptor parsing: AudioControl/AudioStreaming
+  interfaces, functional descriptors, terminals, feature units, format
+  descriptors, sample rates, bit depths, channel counts, isochronous endpoints
+  and alternate settings.
+- Bounded PCM packetization and isochronous streaming foundation with
+  caller-owned transfer buffers, completion validation, backpressure, underrun
+  handling, cancellation and device-generation safety.
+- Existing `bh_audio_sink_ops_t` integration: configure, write, capacity, start,
+  stop, reset. No duplicate mixer/resampler/decoder.
+- Deterministic virtual USB Audio device and isochronous transport backend
+  with observability (frames submitted/received, packet sizes, dropped frames,
+  stream position, errors, buffer occupancy).
+- Host-executable end-to-end playback demonstration (44.1 and 48 kHz) with
+  received sample-sequence verification and stop-with-outstanding-transfers.
+- Host-tested only; no physical USB audio controller qualification claimed.
+  High-Speed USB, UAC2, microphone capture and asynchronous feedback modes
+  are deferred.
