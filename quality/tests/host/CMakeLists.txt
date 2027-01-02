@@ -2342,6 +2342,8 @@ if(BHARAT_BUILD_HOST_TESTS)
         ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_namespace.c
         ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_queue.c
         ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_block.c
+        ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_backend.c
+        ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_sim_backend.c
         ${CMAKE_SOURCE_DIR}/core/drivers/storage/nvme/nvme_sim.c)
     set(BHARAT_NVME_STRICT_FLAGS
         -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow

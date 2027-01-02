@@ -2,7 +2,7 @@
 title: Storage & Filesystem Roadmap (Delivery Sequencing)
 status: Proposed
 owner: Documentation Working Group
-last_updated: 2026-04-25
+last_updated: 2027-01-02
 tags:
   - docs
   - architecture
@@ -110,6 +110,24 @@ Gate to enter Phase 4:
 
 Exit criteria:
 - measurable throughput/latency improvements under profile-appropriate workloads with repeatable test evidence.
+
+### NVMe hardware qualification (BH-STORAGE-P0-006C; In Progress)
+
+- [x] Separate the block adapter's backend execution and DMA synchronization
+  callbacks from simulator-specific execution.
+- [x] Keep simulator execution in an explicit host-test backend and preserve
+  end-to-end FAT32 simulator regression coverage.
+- [ ] Implement PCI NVMe discovery, BAR/MMIO validation, native controller and
+  admin queue initialization, namespace discovery and native I/O queue reads.
+- [ ] Resolve authorized PCI-device DMA/IOMMU mapping and lifecycle cleanup.
+- [ ] Add the supported QEMU driver-start qualification hook and demonstrate
+  a real emulated NVMe LBA read; FAT32 file read remains a follow-on gate.
+
+The native items remain incomplete: this backend-seam change is not native
+controller support, QEMU runtime evidence, or SSD qualification. Do not mark
+BH-STORAGE-P0-006C done until the native controller is confirmed ready by
+hardware, namespace identification succeeds, and byte-verified NVMe reads are
+recorded.
 
 ---
 

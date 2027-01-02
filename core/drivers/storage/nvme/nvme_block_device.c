@@ -1,12 +1,27 @@
 /* SPDX-License-Identifier: MIT */
 #include "nvme_block_device.h"
 
-#include <stdlib.h>
-#include <string.h>
-
-#include "nvme_sim.h"
+#include "lib/base/string.h"
 #include "nvme_queue.h"
 #include "nvme_block.h"
+
+#define NVME_ADAPTER_TIMEOUT_NS 5000000000ULL
+
+static const block_driver_ops_t nvme_block_driver_ops = {
+    .probe = NULL,
+    .start = NULL,
+    .stop = NULL,
+    .get_caps = NULL,
+    .open_channel = nvme_adapter_open_channel,
+    .close_channel = nvme_adapter_close_channel,
+    .submit = nvme_adapter_submit,
+    .submit_batch = nvme_adapter_submit_batch,
+    .poll_completions = nvme_adapter_poll_completions,
+    .cancel = nvme_adapter_cancel,
+    .flush = nvme_adapter_flush_driver,
+    .discard = NULL,
+    .reset = nvme_adapter_reset_driver,
+};
 
 /* ------------------------------------------------------------------ */
 /* Internal helpers                                                    */
@@ -66,8 +81,13 @@ static io_status_t sync_one(nvme_block_adapter_ctx_t *ctx,
                            void *bounce)
 {
     uint16_t cid = 0U;
+    uint64_t start_ns = ctx->backend.ops->now_ns(ctx->backend.ctx);
+    if (ctx->backend.ops->sync_for_device(ctx->backend.ctx, byte_len) !=
+        NVME_QUEUE_OK) {
+        return IO_STATUS_IO_ERROR;
+    }
     nvme_queue_result_t qst = nvme_queue_submit(ctx->queue, &op->command,
-                                                ctx->sim->now_ns, NULL, &cid);
+                                                start_ns, NULL, &cid);
     if (qst == NVME_QUEUE_ERR_FULL) {
         return IO_STATUS_QUEUE_FULL;
     }
@@ -78,17 +98,20 @@ static io_status_t sync_one(nvme_block_adapter_ctx_t *ctx,
         return IO_STATUS_IO_ERROR;
     }
 
-    /* Process until our completion arrives. */
-    uint32_t guard = 0U;
-    while (guard < 1000000U) {
-        ++guard;
+    while ((ctx->backend.ops->now_ns(ctx->backend.ctx) - start_ns) <
+           NVME_ADAPTER_TIMEOUT_NS) {
         nvme_completion_t cqe;
         uint16_t pcid = 0U;
         nvme_request_state_t state = NVME_REQ_FREE;
         nvme_queue_result_t r = nvme_queue_poll(ctx->queue, &cqe, &pcid, &state);
         if (r == NVME_QUEUE_EMPTY) {
-            nvme_sim_advance(ctx->sim, 1U);
-            nvme_sim_process(ctx->sim);
+            r = ctx->backend.ops->progress(ctx->backend.ctx);
+            if (r == NVME_QUEUE_ERR_DEVICE_REMOVED) {
+                return IO_STATUS_DEVICE_REMOVED;
+            }
+            if (r != NVME_QUEUE_OK) {
+                return IO_STATUS_IO_ERROR;
+            }
             continue;
         }
         if (r != NVME_QUEUE_OK) {
@@ -97,6 +120,10 @@ static io_status_t sync_one(nvme_block_adapter_ctx_t *ctx,
         if (pcid != cid) {
             /* Completion for another command; continue draining. */
             continue;
+        }
+        if (ctx->backend.ops->sync_for_cpu(ctx->backend.ctx, byte_len) !=
+            NVME_QUEUE_OK) {
+            return IO_STATUS_IO_ERROR;
         }
         if (state != NVME_REQ_COMPLETED) {
             /* Failed/cancelled/timeout. */
@@ -129,11 +156,25 @@ static io_status_t sync_one(nvme_block_adapter_ctx_t *ctx,
 io_status_t nvme_block_adapter_init(nvme_block_adapter_ctx_t *ctx,
                                     const nvme_block_adapter_config_t *cfg)
 {
-    if (!ctx || !cfg || !cfg->sim || !cfg->queue || !cfg->geometry) {
+    if (!ctx || !cfg || !nvme_backend_is_valid(&cfg->backend) ||
+        !cfg->queue || !cfg->geometry || !cfg->dma_host ||
+        cfg->dma_length == 0U || cfg->page_size == 0U) {
+        return IO_STATUS_INVALID_ARGUMENT;
+    }
+    if (cfg->geometry->block_size == 0U ||
+        cfg->geometry->block_count == 0U ||
+        cfg->geometry->block_count >
+            UINT64_MAX / cfg->geometry->block_size ||
+        (cfg->geometry->max_transfer_bytes != 0U &&
+         cfg->geometry->max_transfer_bytes < cfg->geometry->block_size) ||
+        cfg->dma_length < cfg->geometry->block_size ||
+        cfg->page_size < NVME_DMA_PAGE_MIN ||
+        cfg->page_size > NVME_DMA_PAGE_MAX ||
+        (cfg->page_size & (cfg->page_size - 1U)) != 0U) {
         return IO_STATUS_INVALID_ARGUMENT;
     }
     memset(ctx, 0, sizeof(*ctx));
-    ctx->sim = cfg->sim;
+    ctx->backend = cfg->backend;
     ctx->queue = cfg->queue;
     ctx->geo = *cfg->geometry;
     ctx->dma_base = cfg->dma_base;
@@ -144,17 +185,11 @@ io_status_t nvme_block_adapter_init(nvme_block_adapter_ctx_t *ctx,
     ctx->removed = false;
     ctx->outstanding = 0U;
 
-    if (ctx->page_size == 0U) {
-        ctx->page_size = 4096U;
-    }
-    if (ctx->dma_length == 0U && ctx->dma_host) {
-        ctx->dma_length = 4096U;
-    }
-
-    /* Register DMA region with sim if not already present. */
-    if (ctx->dma_host && ctx->dma_length > 0U) {
-        (void)nvme_sim_add_dma_region(ctx->sim, ctx->dma_base,
-                                      ctx->dma_host, ctx->dma_length);
+    if (ctx->backend.ops->prepare_dma(ctx->backend.ctx, ctx->dma_base,
+                                      ctx->dma_host, ctx->dma_length) !=
+        NVME_QUEUE_OK) {
+        memset(ctx, 0, sizeof(*ctx));
+        return IO_STATUS_IO_ERROR;
     }
 
     ctx->bh_dev.block_size = ctx->geo.block_size;
@@ -183,49 +218,50 @@ io_status_t nvme_block_adapter_init(nvme_block_adapter_ctx_t *ctx,
     ctx->blk_dev.state = IO_DEV_STATE_READY;
     ctx->blk_dev.role = IO_DEVICE_ROLE_DATA;
 
-    /* Static ops table assigned lazily via a pointer to a file-scope struct. */
-    static block_driver_ops_t ops;
-    static int ops_init = 0;
-    if (!ops_init) {
-        ops.probe = NULL;
-        ops.start = NULL;
-        ops.stop = NULL;
-        ops.get_caps = NULL;
-        ops.open_channel = nvme_adapter_open_channel;
-        ops.close_channel = nvme_adapter_close_channel;
-        ops.submit = nvme_adapter_submit;
-        ops.submit_batch = nvme_adapter_submit_batch;
-        ops.poll_completions = nvme_adapter_poll_completions;
-        ops.cancel = nvme_adapter_cancel;
-        ops.flush = nvme_adapter_flush_driver;
-        ops.discard = NULL;
-        ops.reset = nvme_adapter_reset_driver;
-        ops_init = 1;
-    }
-    ctx->blk_dev.ops = &ops;
+    ctx->blk_dev.ops = &nvme_block_driver_ops;
 
     return IO_STATUS_OK;
 }
 
-void nvme_block_adapter_remove(nvme_block_adapter_ctx_t *ctx)
+io_status_t nvme_block_adapter_remove(nvme_block_adapter_ctx_t *ctx)
 {
     if (!ctx) {
-        return;
+        return IO_STATUS_INVALID_ARGUMENT;
+    }
+    if (ctx->backend.ops->remove(ctx->backend.ctx) != NVME_QUEUE_OK) {
+        return IO_STATUS_IO_ERROR;
     }
     ctx->removed = true;
     ctx->bh_dev.removed = true;
     ctx->blk_dev.state = IO_DEV_STATE_REMOVED;
-    (void)nvme_sim_remove(ctx->sim);
+    return IO_STATUS_OK;
 }
 
-void nvme_block_adapter_reset(nvme_block_adapter_ctx_t *ctx)
+io_status_t nvme_block_adapter_reset(nvme_block_adapter_ctx_t *ctx)
 {
     if (!ctx) {
-        return;
+        return IO_STATUS_INVALID_ARGUMENT;
     }
-    (void)nvme_sim_reset(ctx->sim);
-    (void)nvme_queue_reset_cleanup(ctx->queue);
+    if (ctx->backend.ops->reset(ctx->backend.ctx) != NVME_QUEUE_OK) {
+        ctx->io_blocked = true;
+        ctx->blk_dev.state = IO_DEV_STATE_ERROR;
+        return IO_STATUS_IO_ERROR;
+    }
+    if (nvme_queue_get_state(ctx->queue) == NVME_QUEUE_STATE_QUIESCED &&
+        nvme_queue_reset_cleanup(ctx->queue) != NVME_QUEUE_OK) {
+        ctx->io_blocked = true;
+        ctx->blk_dev.state = IO_DEV_STATE_ERROR;
+        return IO_STATUS_IO_ERROR;
+    }
+    if (nvme_queue_get_state(ctx->queue) != NVME_QUEUE_STATE_ACTIVE ||
+        nvme_queue_outstanding(ctx->queue) != 0U) {
+        ctx->io_blocked = true;
+        ctx->blk_dev.state = IO_DEV_STATE_ERROR;
+        return IO_STATUS_IO_ERROR;
+    }
     ctx->outstanding = 0U;
+    ctx->io_blocked = false;
+    ctx->blk_dev.state = IO_DEV_STATE_READY;
     /* Clear block op state. */
     uint32_t i;
     for (i = 0U; i < 64U; ++i) {
@@ -234,6 +270,7 @@ void nvme_block_adapter_reset(nvme_block_adapter_ctx_t *ctx)
     }
     ctx->blk_comp_head = 0U;
     ctx->blk_comp_tail = 0U;
+    return IO_STATUS_OK;
 }
 
 bh_block_device_t *nvme_block_adapter_bh_device(nvme_block_adapter_ctx_t *ctx)
@@ -255,6 +292,9 @@ bh_partition_status_t nvme_adapter_bh_read(void *ctx, uint64_t lba,
     }
     if (a->removed) {
         return BH_PARTITION_ERR_DEVICE_REMOVED;
+    }
+    if (a->io_blocked || nvme_queue_outstanding(a->queue) != 0U) {
+        return BH_PARTITION_ERR_IO;
     }
     if (count == 0U) {
         return BH_PARTITION_ERR_INVALID_ARGUMENT;
@@ -327,6 +367,10 @@ bh_partition_status_t nvme_adapter_bh_read(void *ctx, uint64_t lba,
         remaining -= chunk;
     }
 
+    a->io_blocked = nvme_queue_outstanding(a->queue) != 0U;
+    if (a->io_blocked) {
+        a->blk_dev.state = IO_DEV_STATE_ERROR;
+    }
     a->outstanding = 0U;
     return result;
 }
@@ -340,6 +384,9 @@ bh_partition_status_t nvme_adapter_bh_write(void *ctx, uint64_t lba,
     }
     if (a->removed) {
         return BH_PARTITION_ERR_DEVICE_REMOVED;
+    }
+    if (a->io_blocked || nvme_queue_outstanding(a->queue) != 0U) {
+        return BH_PARTITION_ERR_IO;
     }
     if (count == 0U) {
         return BH_PARTITION_ERR_INVALID_ARGUMENT;
@@ -417,6 +464,10 @@ bh_partition_status_t nvme_adapter_bh_write(void *ctx, uint64_t lba,
         remaining -= chunk;
     }
 
+    a->io_blocked = nvme_queue_outstanding(a->queue) != 0U;
+    if (a->io_blocked) {
+        a->blk_dev.state = IO_DEV_STATE_ERROR;
+    }
     a->outstanding = 0U;
     return result;
 }
@@ -429,6 +480,9 @@ bh_partition_status_t nvme_adapter_bh_flush(void *ctx)
     }
     if (a->removed) {
         return BH_PARTITION_ERR_DEVICE_REMOVED;
+    }
+    if (a->io_blocked || nvme_queue_outstanding(a->queue) != 0U) {
+        return BH_PARTITION_ERR_IO;
     }
     if (a->outstanding != 0U) {
         return BH_PARTITION_ERR_IO;
@@ -447,11 +501,16 @@ bh_partition_status_t nvme_adapter_bh_flush(void *ctx)
     memset(&op, 0, sizeof(op));
     io_status_t st = nvme_block_prepare(&a->geo, &req, &op);
     if (st != IO_STATUS_OK) {
+        a->io_blocked = nvme_queue_outstanding(a->queue) != 0U;
         a->outstanding = 0U;
         return io_status_to_partition(st);
     }
 
     io_status_t ios = sync_one(a, &op, 0U, false, NULL);
+    a->io_blocked = nvme_queue_outstanding(a->queue) != 0U;
+    if (a->io_blocked) {
+        a->blk_dev.state = IO_DEV_STATE_ERROR;
+    }
     a->outstanding = 0U;
     return io_status_to_partition(ios);
 }
@@ -666,6 +725,5 @@ io_status_t nvme_adapter_reset_driver(void *driver_ctx)
         return IO_STATUS_INVALID_ARGUMENT;
     }
     nvme_block_adapter_ctx_t *a = (nvme_block_adapter_ctx_t *)driver_ctx;
-    nvme_block_adapter_reset(a);
-    return IO_STATUS_OK;
+    return nvme_block_adapter_reset(a);
 }

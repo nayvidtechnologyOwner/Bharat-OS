@@ -10,18 +10,18 @@
 #include <bharat/stacks/storage/block_driver.h>
 #include <bharat/stacks/storage/partition.h>
 #include <bharat/stacks/storage/volume.h>
+#include "nvme_backend.h"
 #include "nvme_protocol.h"
 #include "nvme_namespace.h"
 #include "nvme_queue.h"
 #include "nvme_block.h"
-#include "nvme_sim.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct nvme_block_adapter_ctx {
-    nvme_sim_controller_t *sim;
+    nvme_backend_t backend;
     nvme_queue_t *queue;
     nvme_block_geometry_t geo;
     uint64_t dma_base;
@@ -30,6 +30,7 @@ typedef struct nvme_block_adapter_ctx {
     uint32_t page_size;
     uint64_t generation;
     bool removed;
+    bool io_blocked;
     uint32_t outstanding;
     bh_block_device_t bh_dev;
     block_device_t blk_dev;
@@ -44,7 +45,7 @@ typedef struct nvme_block_adapter_ctx {
 } nvme_block_adapter_ctx_t;
 
 typedef struct nvme_block_adapter_config {
-    nvme_sim_controller_t *sim;
+    nvme_backend_t backend;
     nvme_queue_t *queue;
     const nvme_block_geometry_t *geometry;
     uint64_t dma_base;
@@ -57,8 +58,8 @@ typedef struct nvme_block_adapter_config {
 io_status_t nvme_block_adapter_init(nvme_block_adapter_ctx_t *ctx,
                                     const nvme_block_adapter_config_t *cfg);
 
-void nvme_block_adapter_remove(nvme_block_adapter_ctx_t *ctx);
-void nvme_block_adapter_reset(nvme_block_adapter_ctx_t *ctx);
+io_status_t nvme_block_adapter_remove(nvme_block_adapter_ctx_t *ctx);
+io_status_t nvme_block_adapter_reset(nvme_block_adapter_ctx_t *ctx);
 
 bh_block_device_t *nvme_block_adapter_bh_device(nvme_block_adapter_ctx_t *ctx);
 block_device_t *nvme_block_adapter_block_device(nvme_block_adapter_ctx_t *ctx);

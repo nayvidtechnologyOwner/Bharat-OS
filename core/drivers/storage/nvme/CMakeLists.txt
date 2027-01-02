@@ -7,7 +7,9 @@ if(BHARAT_ENABLE_DRIVER_NVME)
         nvme_protocol.c
         nvme_namespace.c
         nvme_queue.c
-        nvme_block.c)
+        nvme_block.c
+        nvme_backend.c
+        nvme_block_device.c)
 endif()
 
 if(NOT BHARAT_DRIVER_NVME_SOURCES)
@@ -18,5 +20,11 @@ endif()
 add_library(bharatos_driver_storage_nvme STATIC ${BHARAT_DRIVER_NVME_SOURCES})
 target_include_directories(bharatos_driver_storage_nvme PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/interface/include)
+    ${CMAKE_SOURCE_DIR}/interface/include
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/core/kernel/include
+    ${CMAKE_SOURCE_DIR}/core/stacks/include)
 target_compile_options(bharatos_driver_storage_nvme PRIVATE -ffreestanding -nostdlib -Wall -Wextra)
+target_link_libraries(bharatos_driver_storage_nvme PRIVATE
+    bharat_kernel_buildopts
+    bharat_freestanding)

@@ -9,6 +9,7 @@
 #include "nvme_namespace.h"
 #include "nvme_queue.h"
 #include "nvme_sim.h"
+#include "nvme_sim_backend.h"
 #include "nvme_block.h"
 #include "nvme_block_device.h"
 
@@ -42,6 +43,7 @@ static uint8_t *read_file(const char *path, size_t *out_len) {
 
 typedef struct {
     nvme_sim_controller_t sim;
+    nvme_backend_t backend;
     nvme_queue_t queue;
     uint8_t *sq;
     uint8_t *cq;
@@ -81,6 +83,7 @@ static void rig_init(rig_t *r, uint8_t *image, size_t image_bytes) {
     strcpy(cfg.model, "Integ Model");
     strcpy(cfg.firmware, "1.0");
     CHECK(nvme_sim_init(&r->sim, &cfg, r->storage, r->storage_bytes) == NVME_QUEUE_OK);
+    CHECK(nvme_sim_backend_bind(&r->backend, &r->sim) == NVME_QUEUE_OK);
 
     size_t sq_bytes = 64U * NVME_SQE_SIZE;
     size_t cq_bytes = 64U * NVME_CQE_SIZE;
@@ -124,7 +127,7 @@ static void rig_init(rig_t *r, uint8_t *image, size_t image_bytes) {
 
     nvme_block_adapter_config_t acfg;
     memset(&acfg, 0, sizeof(acfg));
-    acfg.sim = &r->sim;
+    acfg.backend = r->backend;
     acfg.queue = &r->queue;
     acfg.geometry = &geo;
     acfg.dma_base = 0x40000000ULL;
@@ -141,6 +144,12 @@ static void rig_free(rig_t *r) {
     free(r->sq);
     free(r->cq);
     free(r->reqs);
+}
+
+static nvme_queue_result_t reset_without_quiescing(void *ctx)
+{
+    (void)ctx;
+    return NVME_QUEUE_OK;
 }
 
 static void test_superfloppy(const char *dir) {
@@ -269,12 +278,39 @@ static void test_faults(const char *dir) {
     CHECK(pr == BH_PARTITION_OK);
     CHECK(buf[0] == 0U);
 
-    nvme_block_adapter_remove(&r.adapter);
+    CHECK(nvme_sim_set_default_delay(&r.sim, 6000000000ULL) == NVME_QUEUE_OK);
+    pr = nvme_adapter_bh_read(&r.adapter, 0U, 1U, buf);
+    CHECK(pr == BH_PARTITION_ERR_IO);
+    pr = nvme_adapter_bh_read(&r.adapter, 0U, 1U, buf);
+    CHECK(pr == BH_PARTITION_ERR_IO);
+    nvme_backend_ops_t sim_ops = *r.adapter.backend.ops;
+    nvme_backend_ops_t incomplete_reset_ops = sim_ops;
+    incomplete_reset_ops.reset = reset_without_quiescing;
+    r.adapter.backend.ops = &incomplete_reset_ops;
+    CHECK(nvme_block_adapter_reset(&r.adapter) == IO_STATUS_IO_ERROR);
+    pr = nvme_adapter_bh_read(&r.adapter, 0U, 1U, buf);
+    CHECK(pr == BH_PARTITION_ERR_IO);
+    r.adapter.backend.ops = &sim_ops;
+    CHECK(nvme_block_adapter_reset(&r.adapter) == IO_STATUS_OK);
+    CHECK(nvme_sim_set_default_delay(&r.sim, 0U) == NVME_QUEUE_OK);
+    pr = nvme_adapter_bh_read(&r.adapter, 0U, 1U, buf);
+    CHECK(pr == BH_PARTITION_OK);
+
+    CHECK(nvme_block_adapter_remove(&r.adapter) == IO_STATUS_OK);
     pr = nvme_adapter_bh_read(&r.adapter, 0U, 1U, buf);
     CHECK(pr == BH_PARTITION_ERR_DEVICE_REMOVED);
 
     rig_free(&r);
     printf("  PASS\n");
+}
+
+static void test_backend_required(void)
+{
+    nvme_block_adapter_ctx_t adapter;
+    nvme_block_adapter_config_t config;
+    memset(&config, 0, sizeof(config));
+    CHECK(nvme_block_adapter_init(&adapter, &config) ==
+          IO_STATUS_INVALID_ARGUMENT);
 }
 
 static void test_lifecycle_ops(const char *dir) {
@@ -311,6 +347,7 @@ int main(int argc, char **argv) {
     test_superfloppy(dir);
     test_partitioned(dir, "mbr_fat32.img", 0);
     test_partitioned(dir, "gpt_fat32.img", 1);
+    test_backend_required();
     test_faults(dir);
     test_lifecycle_ops(dir);
     printf("ALL integrated storage tests PASSED\\n");
