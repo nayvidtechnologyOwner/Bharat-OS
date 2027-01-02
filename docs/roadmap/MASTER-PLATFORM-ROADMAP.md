@@ -217,6 +217,7 @@ Assign independent contributors/agents at the **subsystem level** to avoid merge
 - [Driver Roadmap](DRIVER-ROADMAP.md) (16 reusable driver families)
 - [Hardware Board Roadmap](HARDWARE-BOARD-ROADMAP.md) (`BH-BSP-001`..`010`, reference boards)
 - [Product Delivery & Nirmaan Roadmap](PRODUCT-DELIVERY-ROADMAP.md) (`BH-DEL-001`..`016`, image formats, pack structure)
+- [Production SDK, Toolchain and Robotics Roadmap](SDK-PRODUCTION-ROADMAP.md) and [engineering execution plan](SDK-PRODUCTION-EXECUTION-PLAN.md) (`BH-SDK-PROD-001`..`017`, proposed; standalone native SDK, compatibility packs, managed runtimes, indigenous board SDK and civilian robotics).
 
 - [Time and timer production roadmap](TIME-PRODUCTION-ROADMAP.md) — BH-KRN-007, clock quality, RTC/NTP/NTS/PTP, hardware-adaptive scheduling and physical qualification.
 

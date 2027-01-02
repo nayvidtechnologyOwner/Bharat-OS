@@ -8,6 +8,8 @@ tags: [roadmap, sdk, toolchain, language-runtime, robotics, drone, indigenous-ri
 
 # Bharat-OS Production SDK, Toolchain and Robotics Roadmap
 
+**Implementation companion:** [SDK engineering execution plan](SDK-PRODUCTION-EXECUTION-PLAN.md) gives the detailed PR-sized deliverables for all 17 BH-SDK-PROD packages, target/toolchain contracts, proposed release layout, dependency schedule, first-sprint assignments, acceptance evidence, risks and upstream references. These are proposed tasks; this roadmap remains the milestone and gate baseline.
+
 ## 1. Mission and non-goals
 
 Deliver one composable developer platform for Bharat-OS from small controllers to multicore desktops. A developer should be able to install a pinned SDK, select a board, personality and protection profile, build with an appropriate standard compiler, package, deploy, debug, test and profile an application without checking out the kernel. Support native applications first, then source-compatible POSIX, Linux binaries, Android applications and Windows applications through their respective compatibility layers. Build a dedicated robotics/drone developer pack on the same native interfaces.
@@ -243,6 +245,8 @@ python3 tools/run_qemu_matrix.py --headless --smoke --all-arch
 Use documented `tools/sdk/build_sysroot.py` commands and the existing standalone CMake test/install workflow in [SDK guide](../dev/sdk_guide.md); apply repository SMP gate where appropriate. For roadmap-only changes no executable behavior is altered. Do not modify maturity JSON until actual implementation evidence passes.
 
 ## 10. First sprint: immediate recommendation
+
+See [first-sprint assignments and implementation handoff](SDK-PRODUCTION-EXECUTION-PLAN.md#41-first-sprint-small-prs-for-currently-active-agents) for PR-sized owner boundaries and acceptance expectations.
 
 Start BH-SDK-PROD-001 (P0, 1–3 engineering days estimated). Inventory SDK headers/symbols and real installed targets, existing presets, board catalogue, compiler/host combinations, ABI/personality support and existing test markers. Design a versioned evidence schema; explicitly separate source, compilation, linking, installed consumer, guest and physical evidence. Mark each gap and map it to BH-SDK-PROD or BH-SC dependency; add deterministic fixture tests, check invalid combinations, missing evidence, and HOST/NATIVE cross-contamination. Output reproducible JSON/Markdown under build artifacts; only schema/generator/docs/tests committed. Do not change kernel, APIs, linker contracts, boards or live runtime. Provide implementation tasks for the next sprint based on evidence, not estimates of readiness.
 
