@@ -216,6 +216,7 @@ Assign independent contributors/agents at the **subsystem level** to avoid merge
 - [Core Services Roadmap](CORE-SERVICES-ROADMAP.md) (20 reusable userland system services)
 - [Driver Roadmap](DRIVER-ROADMAP.md) (16 reusable driver families)
 - [Hardware Board Roadmap](HARDWARE-BOARD-ROADMAP.md) (`BH-BSP-001`..`010`, reference boards)
+- [ESP32 Native Platform Support — BH-ESP-WP-001](ESP32-NATIVE-PLATFORM-ROADMAP.md) — proposed native Xtensa/ESP RISC-V enablement, S3 N8R8 reference, SDK and physical validation gates.
 - [Product Delivery & Nirmaan Roadmap](PRODUCT-DELIVERY-ROADMAP.md) (`BH-DEL-001`..`016`, image formats, pack structure)
 - [Production SDK, Toolchain and Robotics Roadmap](SDK-PRODUCTION-ROADMAP.md) and [engineering execution plan](SDK-PRODUCTION-EXECUTION-PLAN.md) (`BH-SDK-PROD-001`..`017`, proposed; standalone native SDK, compatibility packs, managed runtimes, indigenous board SDK and civilian robotics).
 

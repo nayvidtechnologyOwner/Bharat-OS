@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="810" viewBox="0 0 1260 810" role="img" aria-labelledby="title desc">
+<title id="title">ESP32 delivery roadmap and qualification gates</title>
+<desc id="desc">Staged roadmap of six waves with separate platform, SDK, hardware and optional family tracks. Seven evidence gates move from discovery to release.</desc>
+<defs><marker id="arrow" markerWidth="11" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0L10 4L0 8Z" fill="#607B90"/></marker></defs>
+<rect width="1260" height="810" fill="#F5F8FB"/>
+<rect x="0" y="0" width="1260" height="111" rx="0" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="42" y="47" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="32" font-weight="700" text-anchor="start">ESP32 delivery roadmap · independent evidence gates</text>
+<text x="42" y="80" fill="#CFE2F1" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start">Indicative timing from approval — not a delivery promise; RV32/SMP work owner-gated</text>
+<rect x="246" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="323.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W0</text>
+<text x="323.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Weeks 1–2</text>
+<rect x="408" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="485.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W1</text>
+<text x="485.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Weeks 3–6</text>
+<rect x="570" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="647.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W2</text>
+<text x="647.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Weeks 6–12</text>
+<rect x="732" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="809.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W3</text>
+<text x="809.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Weeks 10–18</text>
+<rect x="894" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="971.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W4</text>
+<text x="971.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Months 4–6</text>
+<rect x="1056" y="133" width="154" height="55" rx="6" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="1133.0" y="155" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">W5</text>
+<text x="1133.0" y="177" fill="#DCEAF5" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Month 6+</text>
+<rect x="42" y="203" width="191" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="57" y="232" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start">Platform / native</text>
+<text x="57" y="257" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start">Xtensa UP first</text>
+<rect x="246" y="203" width="154" height="78" rx="8" fill="#E6F1FC" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="246" y="203" width="4" height="78" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="323.0" y="245" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">A/B discovery</text>
+<rect x="408" y="203" width="154" height="78" rx="8" fill="#E6F1FC" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="408" y="203" width="4" height="78" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="485.0" y="245" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">C/D boot</text>
+<rect x="570" y="203" width="154" height="78" rx="8" fill="#E6F1FC" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="570" y="203" width="4" height="78" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="647.0" y="235" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">E/F time &amp;</text>
+<text x="647.0" y="255" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">context</text>
+<rect x="732" y="203" width="154" height="78" rx="8" fill="#E6F1FC" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="732" y="203" width="4" height="78" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="809.0" y="245" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Native baseline</text>
+<rect x="894" y="203" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="1056" y="203" width="154" height="78" rx="8" fill="#E6F1FC" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="1056" y="203" width="4" height="78" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="1133.0" y="245" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">L: protected/SMP</text>
+<rect x="42" y="294" width="191" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="57" y="323" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start">SDK / release</text>
+<text x="57" y="348" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start">External app</text>
+<rect x="246" y="294" width="154" height="78" rx="8" fill="#E4F5F1" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="246" y="294" width="4" height="78" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="323.0" y="336" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Toolchain audit</text>
+<rect x="408" y="294" width="154" height="78" rx="8" fill="#E4F5F1" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="408" y="294" width="4" height="78" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="485.0" y="336" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">C: image &amp; tool</text>
+<rect x="570" y="294" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="732" y="294" width="154" height="78" rx="8" fill="#E4F5F1" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="732" y="294" width="4" height="78" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="809.0" y="336" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">G: native C SDK</text>
+<rect x="894" y="294" width="154" height="78" rx="8" fill="#E4F5F1" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="894" y="294" width="4" height="78" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="971.0" y="336" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">I: packs</text>
+<rect x="1056" y="294" width="154" height="78" rx="8" fill="#E4F5F1" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="1056" y="294" width="4" height="78" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="1133.0" y="336" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">M: qualification</text>
+<rect x="42" y="385" width="191" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="57" y="414" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start">Physical / device</text>
+<text x="57" y="439" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start">Independent lab</text>
+<rect x="246" y="385" width="154" height="78" rx="8" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="246" y="385" width="4" height="78" rx="2" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<text x="323.0" y="427" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Board identity</text>
+<rect x="408" y="385" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="570" y="385" width="154" height="78" rx="8" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="570" y="385" width="4" height="78" rx="2" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<text x="647.0" y="427" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Memory probes</text>
+<rect x="732" y="385" width="154" height="78" rx="8" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="732" y="385" width="4" height="78" rx="2" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<text x="809.0" y="427" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">H: physical S3</text>
+<rect x="894" y="385" width="154" height="78" rx="8" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="894" y="385" width="4" height="78" rx="2" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<text x="971.0" y="427" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">I: diagnostics</text>
+<rect x="1056" y="385" width="154" height="78" rx="8" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="1056" y="385" width="4" height="78" rx="2" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<text x="1133.0" y="427" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Per-pack evidence</text>
+<rect x="42" y="476" width="191" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="57" y="505" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" text-anchor="start">Family expansion</text>
+<text x="57" y="530" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="start">No RV32 conflict</text>
+<rect x="246" y="476" width="154" height="78" rx="8" fill="#F0EAFB" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="246" y="476" width="4" height="78" rx="2" fill="#64469B" stroke="none" stroke-width="1.5"/>
+<text x="323.0" y="518" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Family inventory</text>
+<rect x="408" y="476" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="570" y="476" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="732" y="476" width="154" height="78" rx="8" fill="#EFF3F6" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="894" y="476" width="154" height="78" rx="8" fill="#F0EAFB" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="894" y="476" width="4" height="78" rx="2" fill="#64469B" stroke="none" stroke-width="1.5"/>
+<text x="971.0" y="518" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">J: LX6/S2; K: C3</text>
+<rect x="1056" y="476" width="154" height="78" rx="8" fill="#F0EAFB" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="1056" y="476" width="4" height="78" rx="2" fill="#64469B" stroke="none" stroke-width="1.5"/>
+<text x="1133.0" y="508" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">More chip</text>
+<text x="1133.0" y="528" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">variants</text>
+<text x="42" y="598" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Qualification ladder — each gate records its own evidence</text>
+<rect x="42" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="120.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G0</text>
+<text x="120.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Discovery</text>
+<line x1="198" y1="656" x2="208" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="211" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="289.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G1</text>
+<text x="289.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Build/link</text>
+<line x1="367" y1="656" x2="377" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="380" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="458.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G2</text>
+<text x="458.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Emulator</text>
+<line x1="536" y1="656" x2="546" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="549" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="627.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G3</text>
+<text x="627.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Physical</text>
+<line x1="705" y1="656" x2="715" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="718" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="796.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G4</text>
+<text x="796.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Runtime</text>
+<line x1="874" y1="656" x2="884" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="887" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="965.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G5</text>
+<text x="965.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Device/PSRAM</text>
+<line x1="1043" y1="656" x2="1053" y2="656" stroke="#607B90" stroke-width="1" marker-end="url(#arrow)"/>
+<rect x="1056" y="618" width="156" height="76" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="1134.0" y="647" fill="#106E70" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" text-anchor="middle">G6</text>
+<text x="1134.0" y="672" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">Release</text>
+<rect x="42" y="716" width="1176" height="55" rx="12" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="630" y="739" fill="#9B4E10" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="middle">Preview trusted S3 can ship independently; no automatic family-wide, wireless or protection badge.</text>
+<text x="630" y="758" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" text-anchor="middle">Hardware, guest execution, toolchain and SDK scope must be separately verified.</text>
+<text x="42" y="791" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">Planning only • all work packages PLANNED • dates depend on real toolchain, board and owner availability</text>
+</svg>

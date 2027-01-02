@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="850" viewBox="0 0 1260 850" role="img" aria-labelledby="title desc">
+<title id="title">ESP32-S3 N8R8 boot and memory design</title>
+<desc id="desc">Boot flow from ROM and reviewed second stage to native entry. Nominal internal SRAM 512 KiB with a proposed 256 KiB internal budget; 8 MiB PSRAM and 8 MiB flash are separate.</desc>
+<defs><marker id="arrow" markerWidth="11" markerHeight="8" refX="9" refY="4" orient="auto" markerUnits="strokeWidth"><path d="M0 0L10 4L0 8Z" fill="#607B90"/></marker></defs>
+<rect width="1260" height="850" fill="#F5F8FB"/>
+<rect x="0" y="0" width="1260" height="111" rx="0" fill="#123451" stroke="none" stroke-width="1.5"/>
+<text x="42" y="47" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="32" font-weight="700" text-anchor="start">ESP32-S3 N8R8 · native boot and memory</text>
+<text x="42" y="80" fill="#CFE2F1" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="400" text-anchor="start">Candidate budgets, not physical measurements · no actual addresses or partition table implied</text>
+<text x="42" y="151" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Boot chain</text>
+<text x="530" y="151" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start">Memory and storage (physical capacities are distinct)</text>
+<rect x="42" y="172" width="450" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="42" y="172" width="7" height="78" rx="3" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="64" y="201" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start">1 · ROM</text>
+<text x="64" y="226" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Identify SoC, boot mode and flash</text>
+<line x1="267" y1="250" x2="267" y2="266" stroke="#607B90" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="42" y="272" width="450" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="42" y="272" width="7" height="78" rx="3" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="64" y="301" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start">2 · Reviewed stage-2 loader</text>
+<text x="64" y="326" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Verified ESP image + partition plan</text>
+<line x1="267" y1="350" x2="267" y2="366" stroke="#607B90" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="42" y="372" width="450" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="42" y="372" width="7" height="78" rx="3" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="64" y="401" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start">3 · Bharat-OS entry</text>
+<text x="64" y="426" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Internal stack, data/BSS, vector setup</text>
+<line x1="267" y1="450" x2="267" y2="466" stroke="#607B90" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="42" y="472" width="450" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="42" y="472" width="7" height="78" rx="3" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="64" y="501" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start">4 · Native diagnostics</text>
+<text x="64" y="526" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">UART, timer, actual memory, one CPU</text>
+<line x1="267" y1="550" x2="267" y2="566" stroke="#607B90" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="42" y="572" width="450" height="78" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<rect x="42" y="572" width="7" height="78" rx="3" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="64" y="601" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start">5 · Runtime gate</text>
+<text x="64" y="626" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Context, external SDK app, bounded pools</text>
+<rect x="42" y="690" width="450" height="101" rx="12" fill="#FFF0DF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="62" y="718" fill="#9B4E10" font-family="DejaVu Sans, Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start">Never boot an IDF scheduler first</text>
+<text x="62" y="743" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">No generic raw-bin or QEMU virt substitute.</text>
+<text x="62" y="766" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Keep CPU1 offline until SMP qualification.</text>
+<rect x="530" y="172" width="688" height="214" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="550" y="202" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start">Internal SRAM: nominal 512 KiB</text>
+<text x="550" y="226" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">Aliasing, ROM/cache reservations and actual linker placement apply.</text>
+<rect x="550" y="244" width="648" height="25" rx="5" fill="#E5EAF0" stroke="none" stroke-width="1.5"/>
+<rect x="550" y="244" width="324" height="25" rx="5" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="560" y="262" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" text-anchor="start">256 KiB proposed combined ceiling</text>
+<text x="550" y="292" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">IRAM critical code  48</text>
+<text x="880" y="292" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Program stacks  24</text>
+<text x="550" y="315" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">DRAM static state  48</text>
+<text x="880" y="315" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Internal heap  48</text>
+<text x="550" y="338" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Kernel/IRQ stacks  24</text>
+<text x="880" y="338" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">DMA buffers  24</text>
+<text x="550" y="361" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Diagnostics  8</text>
+<text x="880" y="361" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" text-anchor="start">Free margin  32</text>
+<rect x="530" y="402" width="688" height="184" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="550" y="431" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start">External PSRAM: 8 MiB (R8)</text>
+<rect x="550" y="448" width="162.0" height="31" rx="2" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<text x="631.0" y="470" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2 MiB</text>
+<rect x="712.0" y="448" width="162.0" height="31" rx="2" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<text x="793.0" y="470" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2 MiB</text>
+<rect x="874.0" y="448" width="81.0" height="31" rx="2" fill="#64469B" stroke="none" stroke-width="1.5"/>
+<text x="914.5" y="470" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">1 MiB</text>
+<rect x="955.0" y="448" width="81.0" height="31" rx="2" fill="#A66B2B" stroke="none" stroke-width="1.5"/>
+<text x="995.5" y="470" fill="#FFFFFF" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">1 MiB</text>
+<rect x="1036.0" y="448" width="162.0" height="31" rx="2" fill="#E5EAF0" stroke="none" stroke-width="1.5"/>
+<text x="1117.0" y="470" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">2 MiB</text>
+<text x="550" y="504" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">App buffers 2 · replay 2 · staging 1 · optional data 1 · reserve 2</text>
+<text x="550" y="526" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">Cache-backed data only. Keep stacks, vectors, DMA descriptors and</text>
+<text x="550" y="548" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">cache-off paths internal. Actual detected/mapped capacity is the gate.</text>
+<rect x="530" y="602" width="688" height="189" rx="12" fill="#FFFFFF" stroke="#CAD7E2" stroke-width="1.5"/>
+<text x="550" y="631" fill="#132F47" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start">External SPI flash: 8 MiB (N8 module)</text>
+<rect x="550" y="649" width="5.0625" height="31" rx="1" fill="#9B4E10" stroke="none" stroke-width="1.5"/>
+<rect x="555.0625" y="649" width="162.0" height="31" rx="1" fill="#1C5E99" stroke="none" stroke-width="1.5"/>
+<rect x="717.0625" y="649" width="162.0" height="31" rx="1" fill="#106E70" stroke="none" stroke-width="1.5"/>
+<rect x="879.0625" y="649" width="81.0" height="31" rx="1" fill="#64469B" stroke="none" stroke-width="1.5"/>
+<rect x="960.0625" y="649" width="162.0" height="31" rx="1" fill="#A66B2B" stroke="none" stroke-width="1.5"/>
+<rect x="1122.0625" y="649" width="75.9375" height="31" rx="1" fill="#E5EAF0" stroke="none" stroke-width="1.5"/>
+<text x="550" y="707" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">64 KiB boot/metadata · 2 MiB A · 2 MiB B · 1 MiB recovery</text>
+<text x="550" y="729" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">2 MiB data · 960 KiB reserve; later partition-budget concept.</text>
+<text x="550" y="751" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">First boot: single approved image. A/B and security are later gates.</text>
+<text x="42" y="831" fill="#53677A" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="400" text-anchor="start">Physical capacity ≠ allocatable memory. SPI/cache translation ≠ process MMU or protection proof.</text>
+</svg>

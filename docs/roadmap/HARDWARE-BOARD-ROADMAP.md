@@ -18,6 +18,8 @@ see_also:
 
 # Board Support and Hardware Enablement Roadmap
 
+**ESP32 native enablement:** [BH-ESP-WP-001 — ESP32 Native Platform Support](ESP32-NATIVE-PLATFORM-ROADMAP.md) proposes a staged ESP32-S3 N8R8 first port, Xtensa LX6/LX7 and ESP RISC-V expansion, memory/boot contracts, SDK/toolchain qualification and independent simulator/physical validation. See the [illustrated reference-board guide](../boards/esp32/README.md). This is a proposal, not a new supported target.
+
 Bharat-OS already includes declarative board manifest validation (`platform/boards/`), templated linker script generation (`tools/board/`), MMIO collision checks, unified board catalogue and pack compatibility (`nirmaan board`, `nirmaan pack`), product-oriented build/manifest verification (`nirmaan product`), and QEMU/Renode simulation runners. This roadmap expands that foundation into a complete physical hardware enablement system without scattering board-specific constants in the kernel.
 
 > **Prioritization Rule**: Qualify **one physical ARM64 board** and **one physical 32-bit embedded board** end-to-end before expanding the physical hardware matrix broadly.
