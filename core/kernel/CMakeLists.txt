@@ -780,7 +780,10 @@ if(BHARAT_COMPACT_RT_PROFILE AND BHARAT_TARGET_BOARD STREQUAL "aries_v3")
         )
     endif()
     if(BHARAT_ARIES_ENABLE_I2C)
-        list(APPEND _aries_driver_srcs ${CMAKE_SOURCE_DIR}/core/drivers/thejas32/thejas32_i2c.c)
+        list(APPEND _aries_driver_srcs
+            ${CMAKE_SOURCE_DIR}/core/drivers/thejas32/thejas32_i2c.c
+            ${CMAKE_SOURCE_DIR}/core/drivers/thejas32/thejas32_i2c_adapter.c
+        )
     endif()
     if(BHARAT_ARIES_ENABLE_PWM)
         list(APPEND _aries_driver_srcs ${CMAKE_SOURCE_DIR}/core/drivers/thejas32/thejas32_pwm.c)

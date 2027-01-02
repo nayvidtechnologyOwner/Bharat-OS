@@ -2313,6 +2313,10 @@ if(BHARAT_BUILD_HOST_TESTS)
     target_include_directories(test_i2c_core PRIVATE ${CMAKE_SOURCE_DIR}/core/drivers/bus/i2c)
     add_test(NAME host_test_i2c_core COMMAND test_i2c_core)
 
+    add_executable(test_thejas32_i2c_adapter drivers/test_thejas32_i2c_adapter.c ${CMAKE_SOURCE_DIR}/core/drivers/bus/i2c/i2c_core.c ${CMAKE_SOURCE_DIR}/core/drivers/bus/i2c/i2c_registry.c ${CMAKE_SOURCE_DIR}/core/drivers/thejas32/thejas32_i2c_adapter.c)
+    target_include_directories(test_thejas32_i2c_adapter PRIVATE ${CMAKE_SOURCE_DIR}/core/drivers/bus/i2c ${CMAKE_SOURCE_DIR}/core/drivers/thejas32)
+    add_test(NAME host_test_thejas32_i2c_adapter COMMAND test_thejas32_i2c_adapter)
+
     # SPI Core Host Tests
     add_executable(test_spi_registry drivers/test_spi_registry.c ${CMAKE_SOURCE_DIR}/core/drivers/bus/spi/spi_core.c ${CMAKE_SOURCE_DIR}/core/drivers/bus/spi/spi_registry.c)
     target_include_directories(test_spi_registry PRIVATE ${CMAKE_SOURCE_DIR}/core/drivers/bus/spi)
