@@ -141,7 +141,11 @@ static bh_usb_cdc_ecm_status_t vdev_submit_bulk(void *ctx,
         vdev->pending_comp.direction = req->direction;
         vdev->pending_comp.status = BH_USB_CDC_ECM_STATUS_OK;
         vdev->pending_comp.bytes_transferred = *out_transferred;
+        vdev->pending_comp.length = req->length;
+        vdev->pending_comp.requested_length = req->length;
         vdev->pending_comp.generation = vdev->generation;
+        vdev->pending_comp.endpoint_address = req->endpoint_address;
+        vdev->pending_comp.direction = req->direction;
         return BH_USB_CDC_ECM_STATUS_IN_PROGRESS;
     }
     return BH_USB_CDC_ECM_STATUS_OK;
@@ -154,9 +158,11 @@ static bh_usb_cdc_ecm_status_t vdev_cancel(void *ctx, uint64_t txn_id)
     if (vdev->pending_valid && vdev->pending_comp.transaction_id == txn_id) {
         if (vdev->async_cancel_in_progress) {
             vdev->pending_cancelled = true;
+            vdev->pending_comp.status = BH_USB_CDC_ECM_ERR_CANCELLED;
             return BH_USB_CDC_ECM_STATUS_IN_PROGRESS;
         }
         vdev->pending_valid = false;
+        vdev->pending_cancelled = false;
         return BH_USB_CDC_ECM_STATUS_OK;
     }
     return BH_USB_CDC_ECM_ERR_NO_DEVICE;
@@ -196,13 +202,13 @@ bool bh_usb_cdc_ecm_virtual_take_completion(
 {
     if (vdev == NULL || out == NULL) return false;
     if (!vdev->pending_valid) return false;
-    if (vdev->pending_cancelled) {
-        vdev->pending_valid = false;
-        return false;
-    }
     if (now_ns < vdev->pending_ready_ns) return false;
     *out = vdev->pending_comp;
+    if (vdev->pending_cancelled) {
+        out->status = BH_USB_CDC_ECM_ERR_CANCELLED;
+    }
     vdev->pending_valid = false;
+    vdev->pending_cancelled = false;
     return true;
 }
 

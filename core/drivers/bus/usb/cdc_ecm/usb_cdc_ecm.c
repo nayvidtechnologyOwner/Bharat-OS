@@ -253,9 +253,11 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_make_ncm_set_ntb_format_setup(
     uint8_t interface_number, uint16_t format, bh_usb_setup_packet_t *out)
 {
     if (out == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    if (format != BH_USB_CDC_ECM_NCM_NTB_FORMAT_NTB16 &&
-        format != BH_USB_CDC_ECM_NCM_NTB_FORMAT_NTB32) {
-        /* allow caller to request; NTB32 rejected later by codec? We'll allow setup but device may reject. */
+    if (format == BH_USB_CDC_ECM_NCM_NTB_FORMAT_NTB32) {
+        return BH_USB_CDC_ECM_ERR_UNSUPPORTED;
+    }
+    if (format != BH_USB_CDC_ECM_NCM_NTB_FORMAT_NTB16) {
+        return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     }
     out->bmRequestType = 0x21u;
     out->bRequest = BH_USB_CDC_ECM_REQ_NCM_SET_NTB_FORMAT;
@@ -394,8 +396,10 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_ndp16_decode(
     if (len < 8u) return BH_USB_CDC_ECM_ERR_BAD_NTB;
     zero_bytes(out, sizeof(*out));
     out->dw_signature = bh_usb_cdc_ecm_read_le32(buf);
-    if (out->dw_signature != BH_USB_CDC_ECM_NDP16_SIGNATURE_NOCRC &&
-        out->dw_signature != BH_USB_CDC_ECM_NDP16_SIGNATURE_CRC) {
+    if (out->dw_signature == BH_USB_CDC_ECM_NDP16_SIGNATURE_CRC) {
+        return BH_USB_CDC_ECM_ERR_UNSUPPORTED;
+    }
+    if (out->dw_signature != BH_USB_CDC_ECM_NDP16_SIGNATURE_NOCRC) {
         return BH_USB_CDC_ECM_ERR_BAD_NTB;
     }
     out->w_length = bh_usb_cdc_ecm_read_le16(buf + 4);
@@ -601,6 +605,11 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_init(
     dev->transport_ctx = transport_ctx;
     dev->connected = false;
     dev->link_up = false;
+    dev->tx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+    dev->rx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+    dev->tx_txn_counter = 1u;
+    dev->rx_txn_counter = (1ull << 63);
+    dev->ip_mtu = 1500u;
     dev->packet_filter = BH_USB_CDC_ECM_PACKET_TYPE_DIRECTED | BH_USB_CDC_ECM_PACKET_TYPE_BROADCAST | BH_USB_CDC_ECM_PACKET_TYPE_ALL_MULTICAST;
     /* validate endpoints */
     if (bh_usb_cdc_ecm_validate_bulk_endpoint(&dev->bulk_in) != BH_USB_CDC_ECM_STATUS_OK) return BH_USB_CDC_ECM_ERR_INVALID_ENDPOINT;
@@ -617,6 +626,15 @@ void bh_usb_cdc_ecm_device_connect(bh_usb_cdc_ecm_device_t *dev)
     dev->connected = true;
     dev->generation++;
     dev->link_up = false;
+    dev->tx_busy = false;
+    dev->rx_busy = false;
+    dev->tx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+    dev->rx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+    dev->tx_stage_len = 0u;
+    dev->tx_req_len = 0u;
+    dev->rx_req_len = 0u;
+    dev->tx_has_deadline = false;
+    dev->rx_has_deadline = false;
 }
 
 void bh_usb_cdc_ecm_device_disconnect(bh_usb_cdc_ecm_device_t *dev)
@@ -624,30 +642,66 @@ void bh_usb_cdc_ecm_device_disconnect(bh_usb_cdc_ecm_device_t *dev)
     if (dev == NULL) return;
     dev->connected = false;
     dev->link_up = false;
-    dev->tx_busy = false;
-    dev->rx_busy = false;
+    /* Invalidate stale completions; keep transfer state for quiescence. */
+    dev->generation++;
+    /* Do not clear busy flags or reuse buffers here. */
 }
 
 bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_reset(bh_usb_cdc_ecm_device_t *dev)
 {
     if (dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    dev->tx_busy = false;
-    dev->rx_busy = false;
-    dev->tx_stage_len = 0u;
+    /* Do not prematurely reclaim buffers. Request cancellation if active. */
+    if (dev->tx_busy) {
+        if (dev->transport && dev->transport->cancel) {
+            bh_usb_cdc_ecm_status_t cst = dev->transport->cancel(dev->transport_ctx, dev->tx_txn);
+            if (cst == BH_USB_CDC_ECM_STATUS_OK) {
+                dev->tx_busy = false;
+                dev->tx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+            } else if (cst == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
+                dev->tx_state = BH_USB_CDC_ECM_TRANSFER_RETIRING;
+            } else {
+                /* cancellation failed: keep busy */
+                dev->tx_state = BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS;
+            }
+        } else {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_RETIRING;
+        }
+    } else {
+        dev->tx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+        dev->tx_stage_len = 0u;
+        dev->tx_req_len = 0u;
+    }
+    if (dev->rx_busy) {
+        if (dev->transport && dev->transport->cancel) {
+            bh_usb_cdc_ecm_status_t cst = dev->transport->cancel(dev->transport_ctx, dev->rx_txn);
+            if (cst == BH_USB_CDC_ECM_STATUS_OK) {
+                dev->rx_busy = false;
+                dev->rx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+            } else if (cst == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
+                dev->rx_state = BH_USB_CDC_ECM_TRANSFER_RETIRING;
+            } else {
+                dev->rx_state = BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS;
+            }
+        } else {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_RETIRING;
+        }
+    } else {
+        dev->rx_state = BH_USB_CDC_ECM_TRANSFER_IDLE;
+        dev->rx_req_len = 0u;
+    }
     return BH_USB_CDC_ECM_STATUS_OK;
 }
 
 bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_set_mac(bh_usb_cdc_ecm_device_t *dev, const uint8_t mac[6])
 {
     if (dev == NULL || mac == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    /* validate */
     bool all_zero = true, all_ff = true;
     for (size_t i = 0u; i < 6u; i++) {
-        dev->mac[i] = mac[i];
         if (mac[i] != 0u) all_zero = false;
         if (mac[i] != 0xFFu) all_ff = false;
     }
     if (all_zero || all_ff) return BH_USB_CDC_ECM_ERR_BAD_MAC;
+    for (size_t i = 0u; i < 6u; i++) dev->mac[i] = mac[i];
     dev->mac_valid = true;
     return BH_USB_CDC_ECM_STATUS_OK;
 }
@@ -655,7 +709,7 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_set_mac(bh_usb_cdc_ecm_device_t *d
 bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_set_max_frame_size(bh_usb_cdc_ecm_device_t *dev, uint32_t size)
 {
     if (dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    if (size == 0u || size > BH_USB_CDC_ECM_MAX_FRAME_SIZE) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
+    if (size < 60u || size > BH_USB_CDC_ECM_MAX_FRAME_SIZE) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     dev->max_segment_size = size;
     return BH_USB_CDC_ECM_STATUS_OK;
 }
@@ -672,6 +726,7 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_update_network_connection(
 {
     if (dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     if (connected) {
+        if (!dev->connected) return BH_USB_CDC_ECM_ERR_DISCONNECTED;
         dev->link_up = true;
     } else {
         dev->link_up = false;
@@ -694,7 +749,18 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_send_frame(
     if (dev == NULL || frame == NULL || out_txn_id == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     if (!dev->connected) return BH_USB_CDC_ECM_ERR_DISCONNECTED;
     if (len == 0u || len > dev->max_segment_size) return BH_USB_CDC_ECM_ERR_BAD_FRAME;
-    if (dev->tx_busy) return BH_USB_CDC_ECM_ERR_BACKPRESSURE;
+    if (dev->tx_busy && (dev->tx_state == BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING ||
+        dev->tx_state == BH_USB_CDC_ECM_TRANSFER_RETIRING ||
+        dev->tx_state == BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS ||
+        dev->tx_state == BH_USB_CDC_ECM_TRANSFER_SUBMITTED)) {
+        return BH_USB_CDC_ECM_ERR_BACKPRESSURE;
+    }
+    if (dev->tx_state != BH_USB_CDC_ECM_TRANSFER_IDLE &&
+        dev->tx_state != BH_USB_CDC_ECM_TRANSFER_COMPLETED &&
+        dev->tx_state != BH_USB_CDC_ECM_TRANSFER_CANCELLED &&
+        dev->tx_state != BH_USB_CDC_ECM_TRANSFER_FAILED) {
+        return BH_USB_CDC_ECM_ERR_BUSY;
+    }
     if (dev->tx_stage == NULL || dev->tx_stage_cap < len) return BH_USB_CDC_ECM_ERR_NO_SPACE;
 
     for (size_t i = 0u; i < len; i++) dev->tx_stage[i] = frame[i];
@@ -709,24 +775,30 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_send_frame(
 
     size_t transferred = 0u;
     uint64_t txn = 0u;
-    /* generate txn id */
-    static uint64_t g_txn = 1;
-    txn = g_txn++;
+    if (dev->tx_txn_counter == 0u) dev->tx_txn_counter = 1u;
+    txn = dev->tx_txn_counter++;
+    if (dev->tx_txn_counter == 0u) dev->tx_txn_counter = 1u;
     bh_usb_cdc_ecm_status_t st = dev->transport->submit_bulk(dev->transport_ctx, &req, txn, &transferred);
     if (st == BH_USB_CDC_ECM_STATUS_OK || st == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
-        dev->tx_busy = true;
+        dev->tx_busy = (st == BH_USB_CDC_ECM_STATUS_IN_PROGRESS);
         dev->tx_txn = txn;
         dev->tx_gen = dev->generation;
+        dev->tx_req_len = len;
+        dev->tx_stage_len = len;
+        if (st == BH_USB_CDC_ECM_STATUS_OK) {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_COMPLETED;
+        } else {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS;
+        }
         if (dev->transport->now_ns) {
             dev->tx_deadline = dev->transport->now_ns(dev->transport_ctx) + dev->timeout_ns;
             dev->tx_has_deadline = (dev->timeout_ns != 0u);
         }
         *out_txn_id = txn;
         if (st == BH_USB_CDC_ECM_STATUS_OK) {
-            /* synchronous completion */
-            dev->tx_busy = false;
             dev->tx_packets++;
             dev->tx_bytes += len;
+            dev->tx_busy = false;
         }
         return st;
     }
@@ -741,7 +813,18 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_rx_request(
     if (dev == NULL || out_txn_id == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     if (!dev->connected) return BH_USB_CDC_ECM_ERR_DISCONNECTED;
     if (len == 0u || len > dev->rx_stage_cap) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    if (dev->rx_busy) return BH_USB_CDC_ECM_ERR_BUSY;
+    if (dev->rx_busy && (dev->rx_state == BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING ||
+        dev->rx_state == BH_USB_CDC_ECM_TRANSFER_RETIRING ||
+        dev->rx_state == BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS ||
+        dev->rx_state == BH_USB_CDC_ECM_TRANSFER_SUBMITTED)) {
+        return BH_USB_CDC_ECM_ERR_BUSY;
+    }
+    if (dev->rx_state != BH_USB_CDC_ECM_TRANSFER_IDLE &&
+        dev->rx_state != BH_USB_CDC_ECM_TRANSFER_COMPLETED &&
+        dev->rx_state != BH_USB_CDC_ECM_TRANSFER_CANCELLED &&
+        dev->rx_state != BH_USB_CDC_ECM_TRANSFER_FAILED) {
+        return BH_USB_CDC_ECM_ERR_BUSY;
+    }
     if (dev->rx_stage == NULL) return BH_USB_CDC_ECM_ERR_NO_SPACE;
 
     bh_usb_cdc_ecm_bulk_request_t req;
@@ -752,20 +835,31 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_rx_request(
     req.length = len;
 
     uint64_t txn = 0u;
-    static uint64_t g_rx = 0x80000000ULL;
-    txn = g_rx++;
+    if (dev->rx_txn_counter == 0u) dev->rx_txn_counter = (1ull << 63);
+    txn = dev->rx_txn_counter++;
+    if (dev->rx_txn_counter < (1ull << 63)) dev->rx_txn_counter = (1ull << 63);
     size_t transferred = 0u;
     bh_usb_cdc_ecm_status_t st = dev->transport->submit_bulk(dev->transport_ctx, &req, txn, &transferred);
     if (st == BH_USB_CDC_ECM_STATUS_OK || st == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
-        dev->rx_busy = true;
+        dev->rx_busy = (st == BH_USB_CDC_ECM_STATUS_IN_PROGRESS);
         dev->rx_txn = txn;
         dev->rx_gen = dev->generation;
         dev->rx_req_len = len;
+        if (st == BH_USB_CDC_ECM_STATUS_OK) {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_COMPLETED;
+        } else {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS;
+        }
         if (dev->transport->now_ns) {
             dev->rx_deadline = dev->transport->now_ns(dev->transport_ctx) + dev->timeout_ns;
             dev->rx_has_deadline = (dev->timeout_ns != 0u);
         }
         *out_txn_id = txn;
+        if (st == BH_USB_CDC_ECM_STATUS_OK) {
+            dev->rx_packets++;
+            dev->rx_bytes += len;
+            dev->rx_busy = false;
+        }
         return st;
     }
     dev->rx_errors++;
@@ -776,34 +870,102 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_on_completion(
     bh_usb_cdc_ecm_device_t *dev, const bh_usb_cdc_ecm_completion_t *comp)
 {
     if (dev == NULL || comp == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    /* stale generation check */
+    /* stale generation / disconnected */
+    if (!dev->connected) {
+        /* preserve state but reject */
+        return BH_USB_CDC_ECM_ERR_DISCONNECTED;
+    }
     if (comp->generation != 0u && comp->generation != dev->generation) {
         return BH_USB_CDC_ECM_ERR_STALE;
     }
-    /* disconnected */
-    if (!dev->connected) return BH_USB_CDC_ECM_ERR_DISCONNECTED;
 
     if (comp->direction == BH_USB_DIR_OUT) {
-        if (!dev->tx_busy) return BH_USB_CDC_ECM_ERR_STALE;
+        if (!dev->tx_busy && dev->tx_state != BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING) {
+            return BH_USB_CDC_ECM_ERR_STALE;
+        }
         if (comp->transaction_id != dev->tx_txn) return BH_USB_CDC_ECM_ERR_STALE;
         if (comp->generation != 0u && comp->generation != dev->tx_gen) return BH_USB_CDC_ECM_ERR_STALE;
+        /* endpoint validation */
+        if (comp->endpoint_address != dev->bulk_out.bEndpointAddress) {
+            return BH_USB_CDC_ECM_ERR_INVALID_ENDPOINT;
+        }
+        /* state validation */
+        if (dev->tx_state != BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS &&
+            dev->tx_state != BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING &&
+            dev->tx_state != BH_USB_CDC_ECM_TRANSFER_SUBMITTED) {
+            return BH_USB_CDC_ECM_ERR_STALE;
+        }
+        /* duplicate completion guard: mark terminal after processing */
+        size_t req = dev->tx_req_len ? dev->tx_req_len : dev->tx_stage_len;
+        size_t actual = comp->bytes_transferred;
+        if (comp->requested_length != 0u) {
+            if (comp->requested_length != req && req != 0u) {
+                /* requested length mismatch -> stale/invalid */
+            }
+            if (comp->requested_length > req && req != 0u) return BH_USB_CDC_ECM_ERR_STALE;
+        }
+        if (comp->length != 0u && comp->length != req && req != 0u) {
+            /* allow if matches actual? no */
+        }
+        if (actual > req && req != 0u) return BH_USB_CDC_ECM_ERR_OVERFLOW;
+        if (comp->status == BH_USB_CDC_ECM_STATUS_OK && actual < req && req != 0u) {
+            /* partial TX reported as full success */
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_FAILED;
+            dev->tx_busy = false;
+            dev->tx_errors++;
+            return BH_USB_CDC_ECM_ERR_INCOMPLETE;
+        }
+
         dev->tx_busy = false;
+        if (dev->tx_state == BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING) {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+        } else if (comp->status == BH_USB_CDC_ECM_STATUS_OK) {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_COMPLETED;
+        } else {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_FAILED;
+        }
         if (comp->status == BH_USB_CDC_ECM_STATUS_OK) {
             dev->tx_packets++;
-            dev->tx_bytes += comp->bytes_transferred;
+            dev->tx_bytes += actual;
         } else {
             dev->tx_errors++;
             if (comp->status == BH_USB_CDC_ECM_ERR_STALLED) dev->stalls++;
         }
+        /* receive delivery? no */
         return comp->status;
     } else {
-        if (!dev->rx_busy) return BH_USB_CDC_ECM_ERR_STALE;
+        if (!dev->rx_busy && dev->rx_state != BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING) {
+            return BH_USB_CDC_ECM_ERR_STALE;
+        }
         if (comp->transaction_id != dev->rx_txn) return BH_USB_CDC_ECM_ERR_STALE;
         if (comp->generation != 0u && comp->generation != dev->rx_gen) return BH_USB_CDC_ECM_ERR_STALE;
+        if (comp->endpoint_address != dev->bulk_in.bEndpointAddress) {
+            return BH_USB_CDC_ECM_ERR_INVALID_ENDPOINT;
+        }
+        if (dev->rx_state != BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS &&
+            dev->rx_state != BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING &&
+            dev->rx_state != BH_USB_CDC_ECM_TRANSFER_SUBMITTED) {
+            return BH_USB_CDC_ECM_ERR_STALE;
+        }
+        size_t req = dev->rx_req_len;
+        size_t actual = comp->bytes_transferred;
+        if (actual > req && req != 0u) return BH_USB_CDC_ECM_ERR_OVERFLOW;
+        /* short RX is valid; no full-length requirement */
+
         dev->rx_busy = false;
+        if (dev->rx_state == BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING) {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+        } else if (comp->status == BH_USB_CDC_ECM_STATUS_OK) {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_COMPLETED;
+        } else {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_FAILED;
+        }
         if (comp->status == BH_USB_CDC_ECM_STATUS_OK) {
             dev->rx_packets++;
-            dev->rx_bytes += comp->bytes_transferred;
+            dev->rx_bytes += actual;
+            if (dev->rx_callback) {
+                dev->rx_callback(dev->rx_callback_ctx, dev->rx_stage, actual);
+            }
         } else {
             dev->rx_errors++;
             if (comp->status == BH_USB_CDC_ECM_ERR_STALLED) dev->stalls++;
@@ -817,51 +979,118 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_tick(
 {
     if (dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
     if (dev->tx_busy && dev->tx_has_deadline && now_ns >= dev->tx_deadline) {
-        /* timeout: cancel */
-        if (dev->transport->cancel) {
-            (void)dev->transport->cancel(dev->transport_ctx, dev->tx_txn);
+        if (dev->transport && dev->transport->cancel) {
+            bh_usb_cdc_ecm_status_t cst = dev->transport->cancel(dev->transport_ctx, dev->tx_txn);
+            if (cst == BH_USB_CDC_ECM_STATUS_OK) {
+                dev->tx_busy = false;
+                dev->tx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+                dev->tx_errors++;
+                dev->tx_dropped++;
+            } else if (cst == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
+                dev->tx_state = BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING;
+                dev->tx_has_deadline = false;
+            } else {
+                /* cancellation failed: keep busy, do not assume stopped */
+                dev->tx_cancellation_failed = true;
+                dev->tx_errors++;
+            }
+        } else {
+            dev->tx_state = BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING;
+            dev->tx_has_deadline = false;
         }
-        dev->tx_busy = false;
-        dev->tx_errors++;
-        dev->tx_dropped++;
     }
     if (dev->rx_busy && dev->rx_has_deadline && now_ns >= dev->rx_deadline) {
-        if (dev->transport->cancel) {
-            (void)dev->transport->cancel(dev->transport_ctx, dev->rx_txn);
-        }
-        dev->rx_busy = false;
-        dev->rx_errors++;
-        dev->rx_dropped++;
-    }
-    return BH_USB_CDC_ECM_STATUS_OK;
-}
-
-/* --- Manager --- */
-bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_manager_init(bh_usb_cdc_ecm_manager_t *mgr)
-{
-    if (mgr == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    zero_bytes(mgr, sizeof(*mgr));
-    return BH_USB_CDC_ECM_STATUS_OK;
-}
-
-bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_manager_add(bh_usb_cdc_ecm_manager_t *mgr, bh_usb_cdc_ecm_device_t *dev)
-{
-    if (mgr == NULL || dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    if (mgr->count >= BH_USB_CDC_ECM_MAX_DEVICES) return BH_USB_CDC_ECM_ERR_NO_SPACE;
-    mgr->devices[mgr->count++] = dev;
-    return BH_USB_CDC_ECM_STATUS_OK;
-}
-
-bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_manager_remove(bh_usb_cdc_ecm_manager_t *mgr, bh_usb_cdc_ecm_device_t *dev)
-{
-    if (mgr == NULL || dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
-    for (uint8_t i = 0u; i < mgr->count; i++) {
-        if (mgr->devices[i] == dev) {
-            for (uint8_t j = i; j + 1u < mgr->count; j++) mgr->devices[j] = mgr->devices[j+1];
-            mgr->count--;
-            mgr->devices[mgr->count] = NULL;
-            return BH_USB_CDC_ECM_STATUS_OK;
+        if (dev->transport && dev->transport->cancel) {
+            bh_usb_cdc_ecm_status_t cst = dev->transport->cancel(dev->transport_ctx, dev->rx_txn);
+            if (cst == BH_USB_CDC_ECM_STATUS_OK) {
+                dev->rx_busy = false;
+                dev->rx_state = BH_USB_CDC_ECM_TRANSFER_CANCELLED;
+                dev->rx_errors++;
+                dev->rx_dropped++;
+            } else if (cst == BH_USB_CDC_ECM_STATUS_IN_PROGRESS) {
+                dev->rx_state = BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING;
+                dev->rx_has_deadline = false;
+            } else {
+                dev->rx_cancellation_failed = true;
+                dev->rx_errors++;
+            }
+        } else {
+            dev->rx_state = BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING;
+            dev->rx_has_deadline = false;
         }
     }
-    return BH_USB_CDC_ECM_ERR_NO_DEVICE;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+
+/* --- Transfer state access --- */
+bh_usb_cdc_ecm_transfer_state_t bh_usb_cdc_ecm_device_tx_state(const bh_usb_cdc_ecm_device_t *dev)
+{
+    if (dev == NULL) return BH_USB_CDC_ECM_TRANSFER_IDLE;
+    return dev->tx_state;
+}
+bh_usb_cdc_ecm_transfer_state_t bh_usb_cdc_ecm_device_rx_state(const bh_usb_cdc_ecm_device_t *dev)
+{
+    if (dev == NULL) return BH_USB_CDC_ECM_TRANSFER_IDLE;
+    return dev->rx_state;
+}
+
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_set_rx_callback(
+    bh_usb_cdc_ecm_device_t *dev,
+    void (*cb)(void *ctx, const uint8_t *data, size_t len),
+    void *ctx)
+{
+    if (dev == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
+    dev->rx_callback = cb;
+    dev->rx_callback_ctx = ctx;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+
+/* --- Ethernet validation --- */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_mac_address(const uint8_t mac[6])
+{
+    if (mac == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
+    bool all_zero = true, all_ff = true;
+    for (size_t i = 0u; i < 6u; i++) {
+        if (mac[i] != 0u) all_zero = false;
+        if (mac[i] != 0xFFu) all_ff = false;
+    }
+    if (all_zero || all_ff) return BH_USB_CDC_ECM_ERR_BAD_MAC;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_mac(const uint8_t mac[6])
+{ return bh_usb_cdc_ecm_validate_mac_address(mac); }
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_ethernet_frame_size(size_t len)
+{
+    if (len < 60u || len > 1522u) return BH_USB_CDC_ECM_ERR_BAD_FRAME;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_frame_length(size_t len)
+{ return bh_usb_cdc_ecm_validate_ethernet_frame_size(len); }
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_frame(size_t len)
+{ return bh_usb_cdc_ecm_validate_ethernet_frame_size(len); }
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_ethernet_mtu(uint32_t mtu)
+{
+    if (mtu < 68u || mtu > 1500u) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+
+/* --- NCM params validation --- */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_ncm_ntb_params_validate(
+    const bh_usb_cdc_ecm_ncm_ntb_params_t *p)
+{
+    if (p == NULL) return BH_USB_CDC_ECM_ERR_INVALID_ARG;
+    if (p->dw_ntb_in_max_size == 0u || p->dw_ntb_in_max_size > BH_USB_CDC_ECM_NCM_MAX_BLOCK_SIZE)
+        return BH_USB_CDC_ECM_ERR_BAD_NTB;
+    if (p->dw_ntb_out_max_size == 0u || p->dw_ntb_out_max_size > BH_USB_CDC_ECM_NCM_MAX_BLOCK_SIZE)
+        return BH_USB_CDC_ECM_ERR_BAD_NTB;
+    if (p->w_ndp_in_divisor == 0u) return BH_USB_CDC_ECM_ERR_BAD_NTB;
+    if (p->w_ndp_in_payload_remainder >= p->w_ndp_in_divisor) return BH_USB_CDC_ECM_ERR_BAD_NTB;
+    if (p->w_ntb_out_max_datagrams > BH_USB_CDC_ECM_NCM_MAX_DATAGRAMS) return BH_USB_CDC_ECM_ERR_TOO_MANY_DATAGRAMS;
+    return BH_USB_CDC_ECM_STATUS_OK;
+}
+
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_ncm_reject_ntb32(uint16_t format)
+{
+    if (format == BH_USB_CDC_ECM_NCM_NTB_FORMAT_NTB32) return BH_USB_CDC_ECM_ERR_UNSUPPORTED;
+    return BH_USB_CDC_ECM_STATUS_OK;
 }

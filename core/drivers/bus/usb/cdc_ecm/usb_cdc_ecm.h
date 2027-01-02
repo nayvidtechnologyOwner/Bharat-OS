@@ -221,6 +221,8 @@ typedef struct {
     bh_usb_dir_t direction;
     bh_usb_cdc_ecm_status_t status;
     size_t bytes_transferred;
+    size_t length;
+    size_t requested_length;
     uint32_t generation;
 } bh_usb_cdc_ecm_completion_t;
 
@@ -239,6 +241,17 @@ typedef struct {
     bh_usb_cdc_ecm_status_t (*reset_endpoint)(void *ctx, uint8_t ep);
     uint64_t (*now_ns)(void *ctx);
 } bh_usb_cdc_ecm_transport_ops_t;
+
+typedef enum {
+    BH_USB_CDC_ECM_TRANSFER_IDLE = 0,
+    BH_USB_CDC_ECM_TRANSFER_SUBMITTED,
+    BH_USB_CDC_ECM_TRANSFER_IN_PROGRESS,
+    BH_USB_CDC_ECM_TRANSFER_CANCEL_PENDING,
+    BH_USB_CDC_ECM_TRANSFER_COMPLETED,
+    BH_USB_CDC_ECM_TRANSFER_CANCELLED,
+    BH_USB_CDC_ECM_TRANSFER_FAILED,
+    BH_USB_CDC_ECM_TRANSFER_RETIRING
+} bh_usb_cdc_ecm_transfer_state_t;
 
 /* Device engine. */
 typedef struct {
@@ -266,18 +279,30 @@ typedef struct {
     void *transport_ctx;
 
     bool tx_busy;
+    bh_usb_cdc_ecm_transfer_state_t tx_state;
     uint64_t tx_txn;
     uint32_t tx_gen;
     size_t tx_stage_len;
+    size_t tx_req_len;
+    uint64_t tx_txn_counter;
     uint64_t tx_deadline;
     bool tx_has_deadline;
+    bool tx_cancellation_failed;
 
     bool rx_busy;
+    bh_usb_cdc_ecm_transfer_state_t rx_state;
     uint64_t rx_txn;
     uint32_t rx_gen;
     size_t rx_req_len;
+    uint64_t rx_txn_counter;
     uint64_t rx_deadline;
     bool rx_has_deadline;
+    bool rx_cancellation_failed;
+
+    void (*rx_callback)(void *ctx, const uint8_t *data, size_t len);
+    void *rx_callback_ctx;
+
+    uint32_t ip_mtu;
 
     uint64_t timeout_ns;
 
@@ -411,6 +436,33 @@ bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_on_completion(
     bh_usb_cdc_ecm_device_t *dev, const bh_usb_cdc_ecm_completion_t *comp);
 bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_tick(
     bh_usb_cdc_ecm_device_t *dev, uint64_t now_ns);
+
+
+
+/* Transfer state access. */
+bh_usb_cdc_ecm_transfer_state_t bh_usb_cdc_ecm_device_tx_state(const bh_usb_cdc_ecm_device_t *dev);
+bh_usb_cdc_ecm_transfer_state_t bh_usb_cdc_ecm_device_rx_state(const bh_usb_cdc_ecm_device_t *dev);
+
+/* RX callback registration for receive frame delivery. */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_device_set_rx_callback(
+    bh_usb_cdc_ecm_device_t *dev,
+    void (*cb)(void *ctx, const uint8_t *data, size_t len),
+    void *ctx);
+
+/* Ethernet validation helpers. */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_mac_address(const uint8_t mac[6]);
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_ethernet_frame_size(size_t len);
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_ethernet_mtu(uint32_t mtu);
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_mac(const uint8_t mac[6]);
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_frame_length(size_t len);
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_validate_frame(size_t len);
+
+/* NCM params validation. */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_ncm_ntb_params_validate(
+    const bh_usb_cdc_ecm_ncm_ntb_params_t *p);
+
+/* NTB32/CRC explicit rejection helpers. */
+bh_usb_cdc_ecm_status_t bh_usb_cdc_ecm_ncm_reject_ntb32(uint16_t format);
 
 /* Manager. */
 typedef struct {

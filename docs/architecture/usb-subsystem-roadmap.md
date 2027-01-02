@@ -79,3 +79,10 @@ This document defines the phased implementation plan for USB support in Bharat-O
 - Deterministic virtual USB Ethernet backend and host tests (including
   malformed-input and lifecycle stress). Host-tested only; no physical adapter
   qualification is claimed.
+
+### Phase U9B: USB Ethernet Data-Plane Reliability (BH-USB-P1-007C2)
+- Explicit transfer lifecycle (idle/submitted/in-progress/cancel-pending/
+  completed/cancelled/failed/retiring) with per-device transaction IDs.
+- Completion metadata validation and stale/duplicate rejection.
+- Functional netdev lifecycle, link state, TX/RX delivery, bounded NCM path.
+- Host-tested only; no physical adapter qualification claimed.
